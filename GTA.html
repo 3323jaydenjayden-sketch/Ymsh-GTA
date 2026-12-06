@@ -1,0 +1,3083 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>新竹縣義民高中 GTA 3D：全武行擬真版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .gta-title {
+      font-family: 'Black Ops One', 'Noto Sans TC', sans-serif;
+      text-shadow: 4px 4px 0px #000, -2px -2px 0px #000, 2px -2px 0px #000, -2px 2px 0px #000, 0 10px 28px rgba(0,0,0,0.85);
+      letter-spacing: 2px;
+    }
+
+    .gta-stroke {
+      text-shadow: 2px 2px 0px #000, -1px -1px 0px #000, 1px -1px 0px #000, -1px 1px 0px #000;
+    }
+
+    .star-active {
+      color: #facc15;
+      filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.95));
+      animation: starPulse 0.6s infinite alternate;
+    }
+    .star-inactive {
+      color: rgba(255, 255, 255, 0.2);
+    }
+
+    @keyframes starPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.18); }
+    }
+
+    #minimap-wrapper {
+      border: 4px solid rgba(15, 23, 42, 0.94);
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.5), 0 12px 28px rgba(0, 0, 0, 0.7);
+      border-radius: 9999px;
+      overflow: hidden;
+      background: #1e293b;
+    }
+
+    .game-btn {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      border: 2px solid #fef3c7;
+      box-shadow: 0 5px 0 #92400e, 0 10px 24px rgba(0,0,0,0.5);
+      transition: transform 0.1s ease, filter 0.1s ease;
+    }
+    .game-btn:hover { filter: brightness(1.08); }
+    .game-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #92400e, 0 4px 10px rgba(0,0,0,0.45);
+    }
+
+    /* Dynamic TPS Crosshair */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 25;
+      transition: transform 0.08s ease;
+    }
+    .ch-line {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 3px #000;
+      transition: all 0.08s ease;
+    }
+    #ch-dot {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      background: #facc15;
+      border-radius: 9999px;
+      top: -2px;
+      left: -2px;
+      box-shadow: 0 0 4px #000;
+    }
+    #hitmarker {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 28px;
+      height: 28px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      pointer-events: none;
+      z-index: 26;
+      opacity: 0;
+      transition: opacity 0.08s ease;
+    }
+    #hitmarker::before, #hitmarker::after {
+      content: '';
+      position: absolute;
+      background: #ef4444;
+      box-shadow: 0 0 6px #ef4444;
+    }
+    #hitmarker::before { width: 28px; height: 3px; top: 12.5px; left: 0; }
+    #hitmarker::after { width: 3px; height: 28px; left: 12.5px; top: 0; }
+
+    /* Red Damage Vignette */
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 22;
+      background: radial-gradient(circle, transparent 52%, rgba(220, 38, 38, 0.72) 100%);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    /* ==================== MOBILE TOUCH CONTROLS ==================== */
+    #mobile-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      touch-action: none;
+    }
+
+    #joy-zone {
+      position: fixed;
+      left: 16px;
+      bottom: 20px;
+      width: 148px;
+      height: 148px;
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #joy-base {
+      width: 126px;
+      height: 126px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.52);
+      border: 2px solid rgba(250, 204, 21, 0.55);
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(250, 204, 21, 0.12);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #joy-knob {
+      width: 54px;
+      height: 54px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 35%, #fef08a, #f59e0b);
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+      transform: translate(0px, 0px);
+      will-change: transform;
+    }
+
+    .mob-btn {
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      color: #ffffff;
+      font-weight: 900;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      transition: transform 0.08s ease, filter 0.1s ease;
+    }
+
+    .mob-btn:active,
+    .mob-btn.active-touch {
+      transform: scale(0.92);
+      filter: brightness(1.18);
+    }
+
+    #mob-fire-btn {
+      position: fixed;
+      right: 22px;
+      bottom: 26px;
+      width: 84px;
+      height: 84px;
+      background: radial-gradient(circle at 35% 35%, #f43f5e, #be123c);
+      border: 3px solid #fecdd3;
+      font-size: 15px;
+    }
+
+    #mob-ads-btn {
+      position: fixed;
+      right: 118px;
+      bottom: 30px;
+      width: 58px;
+      height: 58px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(56, 189, 248, 0.8);
+      font-size: 12px;
+    }
+
+    #mob-ads-btn.ads-on {
+      background: rgba(2, 132, 199, 0.92);
+      border-color: #e0f2fe;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
+    }
+
+    #mob-jump-btn {
+      position: fixed;
+      right: 28px;
+      bottom: 124px;
+      width: 58px;
+      height: 58px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(250, 204, 21, 0.75);
+      font-size: 12px;
+    }
+
+    #mob-interact-btn {
+      position: fixed;
+      right: 98px;
+      bottom: 104px;
+      width: 58px;
+      height: 58px;
+      background: rgba(16, 185, 129, 0.78);
+      border: 2px solid #a7f3d0;
+      font-size: 11px;
+    }
+
+    #mob-weapon-btn {
+      position: fixed;
+      right: 168px;
+      bottom: 100px;
+      width: 52px;
+      height: 52px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(245, 158, 11, 0.75);
+      font-size: 11px;
+    }
+
+    /* Compact Mobile HUD Adjustments so Minimap won't overlap Joystick */
+    @media (max-width: 768px) {
+      #minimap-container {
+        bottom: auto !important;
+        top: 62px !important;
+        left: 10px !important;
+        transform-origin: top left;
+      }
+      #minimap-wrapper {
+        width: 96px !important;
+        height: 96px !important;
+      }
+      #hp-armor-box {
+        width: 112px !important;
+        padding: 5px !important;
+      }
+      #mission-box {
+        display: none !important;
+      }
+      #interaction-hint {
+        bottom: 176px !important;
+        font-size: 12px !important;
+        padding: 6px 14px !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Damage Vignette -->
+  <div id="damage-vignette"></div>
+
+  <!-- Drag & Drop .glb Overlay -->
+  <div id="drop-overlay" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 border-4 border-dashed border-cyan-400 backdrop-blur-sm pointer-events-none">
+    <div class="text-center text-white">
+      <div class="text-5xl mb-3">🏗️</div>
+      <div class="gta-title text-3xl text-cyan-300">放開滑鼠載入你的 SketchUp (.glb)</div>
+      <div class="text-slate-300 mt-2 text-sm">將自動建立地板、牆面碰撞與子彈打擊判定</div>
+    </div>
+  </div>
+
+  <!-- Dynamic Crosshair & Hitmarker -->
+  <div id="crosshair" class="hidden">
+    <div id="ch-dot"></div>
+    <div id="ch-top" class="ch-line" style="width:2px;height:10px;left:-1px;top:-16px;"></div>
+    <div id="ch-bot" class="ch-line" style="width:2px;height:10px;left:-1px;top:6px;"></div>
+    <div id="ch-left" class="ch-line" style="width:10px;height:2px;top:-1px;left:-16px;"></div>
+    <div id="ch-right" class="ch-line" style="width:10px;height:2px;top:-1px;left:6px;"></div>
+  </div>
+  <div id="hitmarker"></div>
+
+  <!-- ==================== START / PAUSE OVERLAY ==================== -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-slate-950/92 via-amber-950/80 to-slate-900/95 backdrop-blur-sm">
+    <div class="max-w-2xl w-full bg-slate-900/94 border-2 border-amber-400/80 rounded-3xl p-6 sm:p-8 shadow-2xl text-white">
+      <div class="text-center mb-5">
+        <div class="inline-block px-3 py-1 mb-2 rounded-full bg-rose-500/20 border border-rose-400/60 text-rose-300 text-xs font-bold tracking-widest">
+          新竹縣竹北市中正西路 • 全武行 TPS 開放世界
+        </div>
+        <h1 class="gta-title text-3xl sm:text-5xl font-black text-amber-400 leading-tight">
+          新竹縣義民高中 GTA 3D
+        </h1>
+        <p class="text-slate-300 mt-2 text-sm sm:text-base font-medium">
+          滑鼠 360° 瞄準射擊 • 無限子彈 AR-15 • 武裝教官槍戰 • 超精細義民校園
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 text-xs sm:text-sm">
+        <div class="bg-slate-800/85 border border-slate-700 rounded-2xl p-3.5">
+          <div class="text-amber-400 font-bold mb-1.5">🎯 滑鼠射擊與移動</div>
+          <ul class="space-y-1 text-slate-200">
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">滑鼠移動</span> 360° 控制視角與瞄準方向</li>
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">左鍵</span> 開火（AR-15 支援長按連發）</li>
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">右鍵長按</span> 過肩精準瞄準（ADS）</li>
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">WASD / Shift / Space</span> 移動 / 衝刺 / 跳躍</li>
+          </ul>
+        </div>
+        <div class="bg-slate-800/85 border border-slate-700 rounded-2xl p-3.5">
+          <div class="text-emerald-400 font-bold mb-1.5">🔫 武器、載具與換裝</div>
+          <ul class="space-y-1 text-slate-200">
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">1~4 / 滾輪</span> 切換 AR-15 / M9 / M870 / 空手</li>
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">V / R</span> 切換第一/第三人稱視角 / 換彈（<b>∞/∞</b>）</li>
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">F / H</span> 上下 Gogoro、巡邏車、跑車 / 喇叭</li>
+            <li><span class="px-1.5 py-0.5 bg-slate-700 rounded font-bold">G / C</span> 傳送至高中部教室 / 切換男・女制服與運動服</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Built-in Yimin Real Layout & Enterable Interior Info -->
+      <div class="bg-cyan-950/55 border border-cyan-400/50 rounded-2xl p-4 mb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <div class="text-cyan-300 font-black text-sm">🏫 已內建義民高中真實配置 ＋ 可進入室內校舍！</div>
+          <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold">
+            支援 1F/2F 樓梯上下樓 ＋ V 鍵第一人稱
+          </span>
+        </div>
+        <div class="text-xs text-slate-200 leading-relaxed">
+          • <b>高中部 (5F)</b>：可直接走進 <b>1F 穿堂、高三忠／高三孝教室</b>（內含黑板、講台、課桌椅、日光燈），並沿<b>東側樓梯爬上 2F 走廊</b>居高臨下狙擊教官！<br/>
+          • <b>國中部 (4F) ＋ 福利社</b>：位於校園右側至後門，<b>福利社內部可直接進入</b>（結帳櫃檯、貨架、冰櫃）。<br/>
+          • <b>禮堂 ＋ PU 操場 ＋ 前後門警衛室</b>：完整還原九宮格方位（仍支援直接拖放 `.glb` 檔案）。
+        </div>
+      </div>
+
+      <div class="flex flex-col items-center gap-2">
+        <button id="start-btn" class="game-btn w-full sm:w-auto px-12 py-3.5 rounded-2xl text-slate-950 font-black text-xl tracking-wider cursor-pointer">
+          進入義民高中開戰！
+        </button>
+        <div id="pause-hint" class="text-xs text-slate-400 text-center">
+          電腦：按 <b>V</b> 切換視角、<b>ESC</b> 釋放滑鼠 ｜ 手機：自動啟用<b>雙指觸控搖桿＋滑動瞄準</b>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== WASTED OVERLAY ==================== -->
+  <div id="wasted-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm">
+    <div class="text-center px-8 py-8 rounded-3xl bg-slate-950/92 border-y-4 border-rose-500 shadow-2xl max-w-lg w-[90%]">
+      <div class="gta-title text-5xl sm:text-6xl font-black text-rose-500">WASTED</div>
+      <div class="text-amber-300 font-black text-2xl mt-2 gta-stroke">記大過退學！</div>
+      <div id="wasted-stats" class="text-slate-300 text-sm mt-3">本次擊倒武裝教官：0 名 | 分數：0</div>
+      <button id="respawn-btn" class="game-btn mt-6 px-10 py-3 rounded-2xl text-slate-950 font-black text-lg cursor-pointer">
+        於義民校門口重生
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== IN-GAME HUD ==================== -->
+  <div id="hud" class="fixed inset-0 pointer-events-none z-20 hidden">
+    <!-- Top-Left: Mission Tracker & Unlock Notice -->
+    <div class="absolute top-3 left-3 flex flex-col gap-2 max-w-xs">
+      <div id="mission-box" class="bg-slate-900/82 border border-amber-400/50 rounded-2xl p-3 text-xs text-slate-200 backdrop-blur-md shadow-xl">
+        <div class="font-black text-amber-400 text-sm mb-1 flex items-center justify-between">
+          <span>📋 校園行動目標</span>
+          <span class="text-[10px] text-slate-400">走進光柱按 E</span>
+        </div>
+        <div id="mission-status-text" class="text-slate-200 leading-relaxed">
+          自由探索或開火挑釁武裝教官！<br/>
+          • 黃柱：福利社突圍<br/>
+          • 藍柱：翻牆買珍奶<br/>
+          • 紫柱：操場大亂鬥
+        </div>
+      </div>
+      <div id="pointer-unlock-banner" class="hidden bg-amber-500/90 text-slate-950 font-black text-xs px-3 py-1.5 rounded-xl shadow-lg">
+        ⚠️ 滑鼠未鎖定：點擊畫面即可 360° 瞄準射擊
+      </div>
+      <!-- Quick View, Teleport & Mobile Toggle Controls -->
+      <div class="pointer-events-auto flex flex-wrap gap-1.5">
+        <button id="hud-view-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 border border-cyan-300/60 text-white font-bold text-[11px] shadow cursor-pointer">
+          👁️ 視角：第三人稱 [V]
+        </button>
+        <button id="hud-tp-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-emerald-400/50 text-emerald-300 font-bold text-[11px] shadow cursor-pointer">
+          🏫 傳送教室 [G]
+        </button>
+        <button id="hud-mobile-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-600/90 hover:bg-amber-500 border border-amber-300/60 text-white font-bold text-[11px] shadow cursor-pointer">
+          📱 觸控模式：關
+        </button>
+      </div>
+    </div>
+
+    <!-- Top-Center: Active Mission Timer / Toast -->
+    <div id="toast-msg" class="hidden absolute top-5 left-1/2 -translate-x-1/2 bg-rose-600/92 border border-rose-300 text-white px-5 py-2 rounded-full font-black text-xs sm:text-sm shadow-xl whitespace-nowrap">
+      武裝教官：「同學放下武器！全體警戒！」
+    </div>
+
+    <!-- Top-Right: GTA V Status, Stars & Weapon HUD -->
+    <div class="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+      <div id="wanted-stars" class="flex items-center gap-1 text-2xl sm:text-3xl leading-none gta-stroke">
+        <span class="star-inactive">★</span>
+        <span class="star-inactive">★</span>
+        <span class="star-inactive">★</span>
+        <span class="star-inactive">★</span>
+        <span class="star-inactive">★</span>
+      </div>
+      <div class="text-emerald-400 font-black text-2xl sm:text-3xl tracking-tight gta-stroke leading-none">
+        $<span id="score-display">500</span>
+      </div>
+      <div class="text-amber-300 font-bold text-xs sm:text-sm gta-stroke">
+        擊倒教官：<span id="kills-display">0</span>
+      </div>
+
+      <!-- Weapon Display -->
+      <div class="bg-slate-900/86 border border-amber-400/50 rounded-2xl px-4 py-2.5 text-right backdrop-blur-md shadow-xl min-w-[190px]">
+        <div id="weapon-name" class="text-amber-400 font-black text-base tracking-wide">AR-15 突擊步槍</div>
+        <div class="text-white font-black text-xl tracking-widest mt-0.5">
+          ∞ <span class="text-slate-400 text-sm">/ ∞</span>
+        </div>
+        <div class="flex justify-end gap-1 mt-1.5 text-[10px] font-bold">
+          <span id="slot-1" class="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950">1 AR-15</span>
+          <span id="slot-2" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">2 M9</span>
+          <span id="slot-3" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">3 M870</span>
+          <span id="slot-4" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">4 空手</span>
+        </div>
+      </div>
+
+      <div id="outfit-badge" class="px-3 py-1 rounded-lg bg-slate-900/82 border border-cyan-500/40 text-xs font-bold text-cyan-200">
+        👔 男高中生制服 [C]
+      </div>
+      <div id="vehicle-status" class="px-3 py-1 rounded-lg bg-slate-900/82 border border-slate-600 text-xs font-bold text-slate-200">
+        🚶 步行中
+      </div>
+    </div>
+
+    <!-- Bottom-Left: Rotating Circular Radar Minimap + HP/Armor Bars -->
+    <div id="minimap-container" class="absolute bottom-3 left-3 flex flex-col items-start gap-2">
+      <div id="minimap-wrapper" class="relative w-36 h-36 sm:w-44 sm:h-44">
+        <canvas id="minimap-canvas" width="180" height="180" class="w-full h-full block"></canvas>
+      </div>
+      <!-- GTA V Style HP & Armor Bars below Minimap -->
+      <div id="hp-armor-box" class="w-36 sm:w-44 bg-slate-900/88 border border-slate-700 rounded-xl p-2 space-y-1.5 backdrop-blur-sm">
+        <div>
+          <div class="flex justify-between text-[10px] font-bold text-emerald-300 mb-0.5">
+            <span>HP 血量</span>
+            <span id="hp-text">100</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hp-bar" class="h-full bg-gradient-to-r from-emerald-500 to-green-400 transition-all duration-100" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-[10px] font-bold text-sky-300 mb-0.5">
+            <span>ARMOR 防彈護甲</span>
+            <span id="armor-text">100</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="armor-bar" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-100" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom-Center: Interaction Hint -->
+    <div id="interaction-hint" class="hidden absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-950/90 border-2 border-amber-400 text-white px-5 py-2 rounded-full font-bold text-sm shadow-xl backdrop-blur-md">
+      按 [F] 駕駛載具
+    </div>
+  </div>
+
+  <!-- ==================== MOBILE TOUCH CONTROLS OVERLAY ==================== -->
+  <div id="mobile-controls" class="hidden">
+    <!-- Left Virtual Joystick -->
+    <div id="joy-zone">
+      <div id="joy-base">
+        <div id="joy-knob"></div>
+      </div>
+    </div>
+
+    <!-- Right Action Buttons -->
+    <button id="mob-fire-btn" type="button" class="mob-btn">
+      <span class="text-xl leading-none">🔥</span>
+      <span class="text-xs mt-0.5">開火</span>
+    </button>
+    <button id="mob-ads-btn" type="button" class="mob-btn">
+      <span class="text-base leading-none">🎯</span>
+      <span class="text-[10px] mt-0.5">瞄準</span>
+    </button>
+    <button id="mob-jump-btn" type="button" class="mob-btn">
+      <span class="text-base leading-none">⬆️</span>
+      <span class="text-[10px] mt-0.5">跳躍</span>
+    </button>
+    <button id="mob-interact-btn" type="button" class="mob-btn">
+      <span class="text-base leading-none">🚗</span>
+      <span class="text-[10px] mt-0.5">互動</span>
+    </button>
+    <button id="mob-weapon-btn" type="button" class="mob-btn">
+      <span class="text-sm leading-none">🔫</span>
+      <span class="text-[10px] mt-0.5">換槍</span>
+    </button>
+  </div>
+
+  <!-- Banner Overlay -->
+  <div id="banner-overlay" class="hidden fixed inset-0 z-40 flex items-center justify-center pointer-events-none bg-black/40">
+    <div class="text-center px-8 py-6 rounded-3xl bg-slate-950/92 border-y-4 border-amber-400 shadow-2xl max-w-lg w-[90%]">
+      <div id="banner-title" class="gta-title text-4xl sm:text-5xl font-black text-amber-400">MISSION PASSED!</div>
+      <div id="banner-sub" class="text-white font-bold text-lg mt-2 gta-stroke">獎金 +$300</div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 新竹縣義民高中 GTA 3D：全武行擬真版
+     * - Pointer Lock TPS Camera + Over-the-Shoulder ADS (Right-Click)
+     * - 4 Weapons (AR-15, M9, M870, Fists) with Infinite Ammo (∞/∞)
+     * - Armed Instructor AI with 3D AR-15s, Tracers, Cover/Strafe & Drops
+     * - Super-Detailed Yimin High School + Zhongzheng West Rd Campus
+     * =========================================================================
+     */
+
+    // -------------------------------------------------------------------------
+    // 1. WEB AUDIO API SOUND ENGINE
+    // -------------------------------------------------------------------------
+    const SoundFX = {
+      ctx: null,
+      noiseBuffer: null,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+            const sr = this.ctx.sampleRate;
+            this.noiseBuffer = this.ctx.createBuffer(1, sr * 0.5, sr);
+            const data = this.noiseBuffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      playNoise(duration, filterFreq, volume = 0.25, q = 1.0) {
+        if (!this.ctx || !this.noiseBuffer) return;
+        try {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(filterFreq, this.ctx.currentTime);
+          filter.Q.value = q;
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start();
+          src.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      },
+      playTone(freq, duration, type = 'sine', volume = 0.14, slideTo = null) {
+        if (!this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+          gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      },
+      gunAR15(vol = 0.26) {
+        this.playNoise(0.11, 1400, vol, 0.8);
+        this.playTone(180, 0.08, 'sawtooth', vol * 0.6, 55);
+      },
+      gunM9() {
+        this.playNoise(0.09, 1900, 0.2, 1.0);
+        this.playTone(260, 0.07, 'triangle', 0.15, 80);
+      },
+      gunM870() {
+        this.playNoise(0.24, 650, 0.36, 0.6);
+        this.playTone(110, 0.2, 'sawtooth', 0.28, 35);
+      },
+      punch() { this.playTone(150, 0.09, 'triangle', 0.16, 55); },
+      hitmarker() { this.playTone(1850, 0.045, 'square', 0.12, 1200); },
+      whistle() {
+        this.playTone(2650, 0.16, 'sine', 0.12, 2950);
+        setTimeout(() => this.playTone(2950, 0.2, 'sine', 0.12, 2500), 150);
+      },
+      horn() {
+        this.playTone(340, 0.32, 'sawtooth', 0.14);
+        this.playTone(425, 0.32, 'sawtooth', 0.14);
+      },
+      explosion() {
+        this.playNoise(0.55, 220, 0.45, 0.5);
+        this.playTone(90, 0.5, 'sawtooth', 0.35, 22);
+      },
+      pickup() {
+        this.playTone(660, 0.1, 'sine', 0.15, 990);
+        setTimeout(() => this.playTone(990, 0.14, 'sine', 0.15, 1320), 90);
+      },
+      reload() {
+        this.playTone(420, 0.06, 'square', 0.08, 600);
+        setTimeout(() => this.playTone(680, 0.08, 'square', 0.08, 920), 180);
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // 2. WEAPONS & GLOBAL STATE
+    // -------------------------------------------------------------------------
+    const WEAPONS = [
+      { id: 'ar15', name: 'AR-15 突擊步槍', fireRate: 0.095, auto: true, damage: 28, pellets: 1, spread: 0.018, adsSpread: 0.005, range: 140, recoil: 0.022 },
+      { id: 'm9', name: 'M9 戰術手槍', fireRate: 0.22, auto: false, damage: 34, pellets: 1, spread: 0.022, adsSpread: 0.006, range: 95, recoil: 0.018 },
+      { id: 'm870', name: 'M870 戰術霰彈槍', fireRate: 0.72, auto: false, damage: 18, pellets: 7, spread: 0.075, adsSpread: 0.045, range: 48, recoil: 0.065 },
+      { id: 'fists', name: '空手 / 近戰', fireRate: 0.4, auto: false, damage: 35, pellets: 1, spread: 0, adsSpread: 0, range: 3.2, recoil: 0 }
+    ];
+
+    const OUTFITS = [
+      { label: '👔 男高中生制服 [C]', gender: 'male', outfit: 'uniform', hair: 'short', backpack: true },
+      { label: '🎀 女高中生制服 [C]', gender: 'female', outfit: 'uniform', hair: 'ponytail', backpack: true },
+      { label: '🏃 義民運動服 [C]', gender: 'male', outfit: 'pe', hair: 'short', backpack: false }
+    ];
+
+    const GAME = {
+      started: false,
+      pointerLocked: false,
+      isMobile: false,
+      mobileMoveX: 0,
+      mobileMoveZ: 0,
+      mobileSprint: false,
+      wasted: false,
+      firstPerson: false,
+      score: 500,
+      kills: 0,
+      hp: 100,
+      armor: 100,
+      wanted: 0,
+      time: 0,
+      keys: {},
+      mouseDown: false,
+      isADS: false,
+      cameraYaw: Math.PI,
+      cameraPitch: 0.14,
+      weaponIndex: 0,
+      fireCooldown: 0,
+      reloadAnim: 0,
+      recoilOffset: 0,
+      outfitIndex: 0,
+      activeVehicle: null,
+      activeMission: null,
+      toastTimer: 0,
+      hitmarkerTimer: 0,
+      damageFlash: 0,
+      reinforceTimer: 0,
+      showDefaultCampus: true,
+      customModelScale: 1.0,
+      customModelCenter: new THREE.Vector3(8, 0.2, 26),
+      customModelName: '高中部 1F 穿堂與教室'
+    };
+
+    let scene, camera, renderer, clock;
+    let playerRig = null;
+    let fpsWeaponGroup = null;
+    let flagROC = null, flagSchool = null;
+    let muzzleLight = null;
+    let customModelGroup = null;
+    let rawCustomModel = null;
+
+    const campusObjects = [];
+    const customMeshes = [];
+    const walkableSurfaces = [];
+    const colliders = [];
+// ... existing code ... -->
+    // -------------------------------------------------------------------------
+    // 6. COLLISION & MULTI-FLOOR SURFACE SYSTEM
+    // -------------------------------------------------------------------------
+    function addCollider(minX, maxX, minZ, maxZ, maxY = 100, label = '', minY = -1) {
+      colliders.push({ minX, maxX, minZ, maxZ, minY, maxY, label });
+    }
+
+    function addWalkableFloor(minX, maxX, minZ, maxZ, y) {
+      walkableSurfaces.push({ type: 'flat', minX, maxX, minZ, maxZ, y });
+    }
+
+    function addWalkableRamp(minX, maxX, minZ, maxZ, yStart, yEnd, axis = 'z') {
+      walkableSurfaces.push({ type: 'ramp', minX, maxX, minZ, maxZ, yStart, yEnd, axis });
+    }
+
+    function resolveCollisions(pos, radius) {
+      let collided = false;
+      if (GAME.showDefaultCampus) {
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          // Support multi-story: ignore colliders strictly below feet or above head
+          if (pos.y >= b.maxY - 0.1 || pos.y + 1.55 <= b.minY) continue;
+          const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
+          const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+          const dx = pos.x - closestX;
+          const dz = pos.z - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < radius * radius) {
+            collided = true;
+            if (distSq > 0.00001) {
+              const dist = Math.sqrt(distSq);
+              const overlap = radius - dist;
+              pos.x += (dx / dist) * overlap;
+              pos.z += (dz / dist) * overlap;
+            } else {
+              pos.z = b.maxZ + radius;
+            }
+          }
+        }
+      }
+      pos.x = Math.max(-114, Math.min(114, pos.x));
+      pos.z = Math.max(-105, Math.min(126, pos.z));
+      return collided;
+    }
+
+    // Raycast-based collision for optional custom .glb walls
+    const _customRay = new THREE.Raycaster();
+    function resolveCustomModelWallMove(oldPos, newPos, radius) {
+      if (customMeshes.length === 0) return;
+      const moveVec = new THREE.Vector3(newPos.x - oldPos.x, 0, newPos.z - oldPos.z);
+      const dist = moveVec.length();
+      if (dist < 0.0001) return;
+      const dir = moveVec.clone().divideScalar(dist);
+
+      const origin = new THREE.Vector3(oldPos.x, oldPos.y + 0.95, oldPos.z);
+      _customRay.set(origin, dir);
+      _customRay.far = dist + radius;
+      const hits = _customRay.intersectObjects(customMeshes, false);
+      if (hits.length > 0) {
+        const hit = hits[0];
+        if (hit.face) {
+          const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+          if (Math.abs(worldNormal.y) < 0.55) {
+            const safeDist = Math.max(0, hit.distance - radius);
+            newPos.x = oldPos.x + dir.x * safeDist;
+            newPos.z = oldPos.z + dir.z * safeDist;
+          }
+        }
+      }
+    }
+
+    function getCustomFloorHeight(pos) {
+      let bestY = 0;
+
+      // 1. Check built-in multi-story slabs & stairs (1F / 2F / ramps)
+      for (let i = 0; i < walkableSurfaces.length; i++) {
+        const s = walkableSurfaces[i];
+        if (pos.x >= s.minX && pos.x <= s.maxX && pos.z >= s.minZ && pos.z <= s.maxZ) {
+          let sy = 0;
+          if (s.type === 'flat') {
+            sy = s.y;
+          } else if (s.type === 'ramp') {
+            const t = s.axis === 'z'
+              ? (pos.z - s.minZ) / Math.max(0.01, s.maxZ - s.minZ)
+              : (pos.x - s.minX) / Math.max(0.01, s.maxX - s.minX);
+            sy = s.yStart + (s.yEnd - s.yStart) * Math.max(0, Math.min(1, t));
+          }
+          // Snap onto surface if player is at or above it (or stepping up <= 0.85m)
+          if (sy <= pos.y + 0.85 && sy > bestY) {
+            bestY = sy;
+          }
+        }
+      }
+
+      // 2. Also check optional dragged .glb meshes
+      if (customMeshes.length > 0) {
+        const origin = new THREE.Vector3(pos.x, pos.y + 1.25, pos.z);
+        _customRay.set(origin, new THREE.Vector3(0, -1, 0));
+        _customRay.far = 6.0;
+        const hits = _customRay.intersectObjects(customMeshes, false);
+        for (let i = 0; i < hits.length; i++) {
+          const h = hits[i];
+          if (h.face) {
+            const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+            if (Math.abs(n.y) > 0.5 && h.point.y <= pos.y + 0.65 && h.point.y > bestY) {
+              bestY = h.point.y;
+            }
+          }
+        }
+      }
+      return bestY;
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. SUPER-DETAILED YIMIN HIGH SCHOOL (USER'S 9-GRID + ENTERABLE INTERIORS)
+    // -------------------------------------------------------------------------
+    function initScene() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x60a5fa);
+      scene.fog = new THREE.FogExp2(0xbfdbfe, 0.0026);
+
+      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 450);
+      scene.add(camera);
+
+      // Dedicated First-Person Viewmodel Mount attached to Camera
+      fpsWeaponGroup = new THREE.Group();
+      fpsWeaponGroup.visible = false;
+      camera.add(fpsWeaponGroup);
+
+      const canvas = document.getElementById('game-canvas');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      clock = new THREE.Clock();
+
+      // Golden Afternoon Sunlight + Sky Light
+      scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x475569, 0.68));
+      const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.2);
+      sunLight.position.set(80, 125, 65);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 320;
+      const d = 130;
+      sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0004;
+      scene.add(sunLight);
+
+      // Muzzle Flash Point Light
+      muzzleLight = new THREE.PointLight(0xfef08a, 0, 12);
+      scene.add(muzzleLight);
+
+      // Clouds in Sky
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
+      for (let i = 0; i < 14; i++) {
+        const cg = new THREE.Group();
+        for (let j = 0; j < 3; j++) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(7 + Math.random() * 5, 10, 8), cloudMat);
+          puff.scale.set(1.6, 0.65, 1.0);
+          puff.position.set(j * 8 - 8, Math.random() * 2, Math.random() * 4);
+          cg.add(puff);
+        }
+        cg.position.set((Math.random() - 0.5) * 320, 85 + Math.random() * 35, (Math.random() - 0.5) * 320);
+        scene.add(cg);
+      }
+
+      buildGroundAndZhongzhengRoad();
+
+      // Track default campus buildings
+      const campusStartIdx = scene.children.length;
+      buildCampusWallsAndMainGate();
+      buildPalmBoulevardAndProps();
+      buildEnterableHighSchoolMain(); // Cell 5: 5F 高中部主樓 (含可進入1F教室、穿堂、樓梯與2F走廊！)
+      buildYiminBuildings();          // Cells 7, 9 (高中部5F) & Cells 2, 3 (國中部4F)
+      buildGymnasium();               // Cell 1: 義民禮堂 (活動中心)
+      buildTrackAndGrandstand();      // Cell 4: PU 操場與司令台
+      buildEnterableTuckShop();       // Cell 6: 可進入義民福利社 ＋ 戶外籃球場
+      buildBikeShed();
+      buildStreetShopsAndTrafficLights();
+      for (let i = campusStartIdx; i < scene.children.length; i++) {
+        campusObjects.push(scene.children[i]);
+      }
+
+      // Optional drag-and-drop .glb container (empty by default so campus is clean!)
+      customModelGroup = new THREE.Group();
+      scene.add(customModelGroup);
+
+      buildPlayer();
+      equipWeapon(0);
+      buildVehicles();
+      buildNPCs();
+      buildMissionMarkers();
+    }
+
+    // -------------------------------------------------------------------------
+    // 7B. SKETCHUP .GLB INTEGRATION (DEFAULT TEST MODEL + REALTIME IMPORTER)
+    // -------------------------------------------------------------------------
+    function createTurquoiseResinTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 512, 512);
+      grad.addColorStop(0, '#4fd1c5');
+      grad.addColorStop(0.5, '#75dae0');
+      grad.addColorStop(1, '#38b2ac');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+      // Subtle resin marbling waves
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 6;
+      for (let i = 0; i < 18; i++) {
+        ctx.beginPath();
+        const y = i * 32;
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + Math.sin(i) * 28, 340, y - Math.cos(i) * 28, 512, y);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 12);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function buildDefaultSketchUpTestModel() {
+      // Exact dimensions parsed from user's uploaded 無標題.glb:
+      // empty_2 (Floor): X [-33.75, 11.56] (W=45.31), Z [-56.12, 23.07] (D=79.19), Material: [Resin Turquoise]
+      // empty_3 (Wall):  X [-33.75, 11.73] (W=45.48), Y [0, 17.83] (H=17.83) at Z=23.07, Material: Default Grey
+      const wrapper = new THREE.Group();
+      wrapper.name = '無標題.glb';
+
+      const floorW = 45.31, floorD = 79.19;
+      const floorGeo = new THREE.PlaneGeometry(floorW, floorD);
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: createTurquoiseResinTexture(),
+        color: 0x75dae0,
+        roughness: 0.85,
+        metalness: 0.0,
+        side: THREE.DoubleSide
+      });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.set(-11.095, 0.08, -16.525);
+      floorMesh.receiveShadow = true;
+      floorMesh.name = 'empty_2_floor';
+      wrapper.add(floorMesh);
+
+      const wallW = 45.48, wallH = 17.83;
+      const wallGeo = new THREE.BoxGeometry(wallW, wallH, 0.35);
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0x9a9a9a,
+        roughness: 0.95,
+        metalness: 0.0,
+        side: THREE.DoubleSide
+      });
+      const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+      wallMesh.position.set(-11.01, wallH / 2 + 0.08, 23.07);
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      wallMesh.name = 'empty_3_wall';
+      wrapper.add(wallMesh);
+
+      mountCustomModel(wrapper, '無標題.glb (內建還原版)');
+    }
+
+    function mountCustomModel(object3D, name) {
+      while (customModelGroup.children.length > 0) {
+        customModelGroup.remove(customModelGroup.children[0]);
+      }
+      customMeshes.length = 0;
+      rawCustomModel = object3D;
+      GAME.customModelName = name;
+
+      // Enable shadows & DoubleSide (prevents SketchUp reversed faces from turning invisible)
+      object3D.traverse(child => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+          if (child.material) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach(m => { m.side = THREE.DoubleSide; });
+          }
+          customMeshes.push(child);
+        }
+      });
+
+      customModelGroup.add(object3D);
+      applyCustomModelScale(GAME.customModelScale);
+
+      const statusEl = document.getElementById('custom-model-status');
+      if (statusEl) statusEl.textContent = `已載入：${name} (${customMeshes.length} 個網格)`;
+    }
+
+    function applyCustomModelScale(scale) {
+      GAME.customModelScale = scale;
+      if (!rawCustomModel) return;
+      rawCustomModel.scale.set(scale, scale, scale);
+      rawCustomModel.position.set(0, 0, 0);
+      rawCustomModel.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(rawCustomModel);
+      if (!box.isEmpty()) {
+        const center = box.getCenter(new THREE.Vector3());
+        // Center model around campus courtyard (x=0, z=10) and rest bottom on y=0.08
+        rawCustomModel.position.set(-center.x, -box.min.y + 0.08, -center.z + 10);
+        rawCustomModel.updateMatrixWorld(true);
+        const newBox = new THREE.Box3().setFromObject(rawCustomModel);
+        GAME.customModelCenter.set(
+          (newBox.min.x + newBox.max.x) / 2,
+          newBox.min.y + 0.5,
+          newBox.max.z + 4
+        );
+      }
+    }
+
+    function loadCustomGLBFile(file) {
+      if (!file) return;
+      if (!THREE.GLTFLoader) {
+        showToast('⚠️ GLTFLoader 尚未載入完成，請稍後再試');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const loader = new THREE.GLTFLoader();
+          loader.parse(ev.target.result, '', (gltf) => {
+            mountCustomModel(gltf.scene, file.name);
+            showToast(`✅ 成功載入 SketchUp 建築：${file.name}！按 [G] 傳送前往`);
+            // Auto-hide default campus if user wants to focus, or teleport near model
+            teleportToCustomModel();
+          }, (err) => {
+            console.error(err);
+            showToast('❌ .glb 解析失敗，請確認檔案格式正確');
+          });
+        } catch (err) {
+          console.error(err);
+          showToast('❌ 載入模型發生錯誤');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function toggleDefaultCampus() {
+      GAME.showDefaultCampus = !GAME.showDefaultCampus;
+      campusObjects.forEach(obj => { obj.visible = GAME.showDefaultCampus; });
+      const label = GAME.showDefaultCampus ? '🏫 地圖模式：校園 + 自訂建築 [M]' : '🏗️ 地圖模式：純自訂建築 [M]';
+      const btn = document.getElementById('toggle-campus-btn');
+      if (btn) btn.textContent = label;
+      showToast(GAME.showDefaultCampus ? '已顯示預設義民高中校舍' : '已隱藏預設校舍，專心測試你的 SketchUp 建築！');
+    }
+
+    function teleportToCustomModel() {
+      GAME.activeVehicle = null;
+      playerState.pos.set(
+        GAME.customModelCenter.x,
+        Math.max(0.2, GAME.customModelCenter.y),
+        Math.min(115, GAME.customModelCenter.z)
+      );
+      playerState.vel.set(0, 0, 0);
+      showToast(`📍 已傳送至：${GAME.customModelName}`);
+    }
+
+    function buildGroundAndZhongzhengRoad() {
+      // Base world ground
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(320, 320),
+        new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.95 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Campus Courtyard Concrete Ground
+      const courtyard = new THREE.Mesh(
+        new THREE.PlaneGeometry(190, 168),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.88 })
+      );
+      courtyard.rotation.x = -Math.PI / 2;
+      courtyard.position.set(0, 0.02, -6);
+      courtyard.receiveShadow = true;
+      scene.add(courtyard);
+
+      // Palm Boulevard Road inside Campus
+      const boulevard = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 120),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
+      );
+      boulevard.rotation.x = -Math.PI / 2;
+      boulevard.position.set(0, 0.03, 22);
+      boulevard.receiveShadow = true;
+      scene.add(boulevard);
+
+      // Zhongzheng West Rd (中正西路) Asphalt
+      const road = new THREE.Mesh(
+        new THREE.PlaneGeometry(250, 24),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
+      );
+      road.rotation.x = -Math.PI / 2;
+      road.position.set(0, 0.04, 94);
+      road.receiveShadow = true;
+      scene.add(road);
+
+      // Double Yellow Center Lines
+      const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      [-0.4, 0.4].forEach(dz => {
+        const line = new THREE.Mesh(new THREE.PlaneGeometry(250, 0.25), yellowMat);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set(0, 0.05, 94 + dz);
+        scene.add(line);
+      });
+
+      const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      // Crosswalk
+      for (let x = -9; x <= 9; x += 2.2) {
+        const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 18), whiteMat);
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.position.set(x, 0.06, 94);
+        scene.add(stripe);
+      }
+
+      // Sidewalk across 中正西路
+      const sidewalk = new THREE.Mesh(
+        new THREE.PlaneGeometry(250, 24),
+        new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 })
+      );
+      sidewalk.rotation.x = -Math.PI / 2;
+      sidewalk.position.set(0, 0.05, 118);
+      sidewalk.receiveShadow = true;
+      scene.add(sidewalk);
+    }
+
+    function buildCampusWallsAndMainGate() {
+      const wallMat = new THREE.MeshStandardMaterial({ map: createTileTexture('#e7e5e4', '#d6d3d1', 12, 2), roughness: 0.85 });
+      const redCapMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 });
+
+      function createWall(x, z, w, d, h = 3.8, jumpable = false) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        mesh.position.set(x, h / 2, z);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        scene.add(mesh);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.3, d + 0.25), redCapMat);
+        cap.position.set(x, h + 0.15, z);
+        scene.add(cap);
+        addCollider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, jumpable ? 1.35 : 100, '圍牆');
+      }
+
+      createWall(0, -90, 192, 1.8);
+      createWall(-96, -6, 1.8, 170);
+      createWall(96, -6, 1.8, 170);
+      createWall(-72, 78, 48, 1.8);
+      createWall(-42, 78, 12, 1.8, 1.35, true); // Southwest Jumpable Wall!
+      createWall(-24, 78, 24, 1.8);
+      createWall(54, 78, 84, 1.8);
+
+      // Back Gate Opening (Cell 2: 後門 + 後門警衛室)
+      const backPillarMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 });
+      [-10, 10].forEach(bx => {
+        const bp = new THREE.Mesh(new THREE.BoxGeometry(2.2, 5.2, 2.2), backPillarMat);
+        bp.position.set(bx, 2.6, -89);
+        bp.castShadow = true;
+        scene.add(bp);
+      });
+      const backSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, 2.2),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('義民中學 • 後校門', '#7f1d1d', '#fef08a', '#f59e0b', 420, 96) })
+      );
+      backSign.position.set(0, 5.8, -88.2);
+      scene.add(backSign);
+
+      // Cell 2: 後門警衛室
+      const bgh = new THREE.Mesh(new THREE.BoxGeometry(6.0, 3.8, 4.6), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+      bgh.position.set(-15, 1.9, -85);
+      bgh.castShadow = true; bgh.receiveShadow = true;
+      scene.add(bgh);
+      const bghWin = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.0, 1.6),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.6 })
+      );
+      bghWin.position.set(-15, 2.3, -82.65);
+      scene.add(bghWin);
+      addCollider(-18, -12, -87.3, -82.7, 100, '後門警衛室');
+
+      // Main Gate Pillars + Arch (Cell 8)
+      const gh = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.2, 5.2), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+      gh.position.set(17.5, 2.1, 74.0);
+      gh.castShadow = true; gh.receiveShadow = true;
+      scene.add(gh);
+      const ghWin = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.6, 1.9),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.6 })
+      );
+      ghWin.position.set(17.5, 2.5, 76.65);
+      scene.add(ghWin);
+      addCollider(14.1, 20.9, 71.4, 76.6, 100, '警衛室');
+
+      // Bulletin Board
+      const bb = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 0.3), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      bb.position.set(-17, 1.8, 75);
+      scene.add(bb);
+      const bbFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.8, 2.0),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('義民榮譽榜 • 繁星亮眼', '#1e3a8a', '#fef08a', '#ffffff', 360, 180) })
+      );
+      bbFace.position.set(-17, 1.8, 75.18);
+      scene.add(bbFace);
+    }
+
+    function buildPalmBoulevardAndProps() {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9 });
+      const frondMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7, side: THREE.DoubleSide });
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 });
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const benchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+
+      for (let z = 64; z >= 34; z -= 15) {
+        [-10.5, 10.5].forEach(x => {
+          // Royal Palm
+          const g = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 9.5, 10), trunkMat);
+          trunk.position.y = 4.75; trunk.castShadow = true;
+          g.add(trunk);
+          for (let i = 0; i < 7; i++) {
+            const ang = (i / 7) * Math.PI * 2;
+            const frond = new THREE.Mesh(new THREE.ConeGeometry(0.65, 3.8, 4), frondMat);
+            frond.position.set(Math.cos(ang) * 1.6, 10.1, Math.sin(ang) * 1.6);
+            frond.rotation.z = -Math.PI / 2.4;
+            frond.rotation.y = -ang;
+            g.add(frond);
+          }
+          // Flowerbed Base
+          const bed = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 2.6), new THREE.MeshStandardMaterial({ color: 0x78716c }));
+          bed.position.y = 0.25;
+          g.add(bed);
+          g.position.set(x, 0, z);
+          scene.add(g);
+          addCollider(x - 1.3, x + 1.3, z - 1.3, z + 1.3, 1.0, '花圃');
+
+          // Streetlight & Bench between palms
+          if (z > -18) {
+            const lz = z - 8;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 6.2, 8), poleMat);
+            pole.position.set(x, 3.1, lz);
+            scene.add(pole);
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), lampMat);
+            lamp.position.set(x > 0 ? x - 0.5 : x + 0.5, 6.1, lz);
+            scene.add(lamp);
+
+            const bench = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 2.6), benchMat);
+            bench.position.set(x > 0 ? x + 1.4 : x - 1.4, 0.35, lz);
+            bench.castShadow = true;
+            scene.add(bench);
+          }
+        });
+      }
+    }
+
+    function createDetailedBuilding(x, z, w, h, d, bodyHex, accentHex, titleText) {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ map: createTileTexture(bodyHex, '#cbd5e1', Math.floor(w / 6), Math.floor(h / 4)), roughness: 0.78 })
+      );
+      body.position.set(x, h / 2, z);
+      body.castShadow = true; body.receiveShadow = true;
+      group.add(body);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 1.2, d + 0.8), new THREE.MeshStandardMaterial({ color: accentHex }));
+      roof.position.set(x, h + 0.6, z);
+      group.add(roof);
+
+      // Rooftop Water Towers (不鏽鋼水塔)
+      const tankMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 });
+      [-w * 0.28, w * 0.28].forEach(tx => {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.6, 12), tankMat);
+        tank.position.set(x + tx, h + 2.4, z);
+        tank.castShadow = true;
+        group.add(tank);
+      });
+
+      // Corridors, Windows & AC Units
+      const winMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.6 });
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0 });
+      const acMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
+      const floors = Math.max(1, Math.floor(h / 4.2));
+      const cols = Math.max(2, Math.floor(w / 5.5));
+
+      for (let f = 0; f < floors; f++) {
+        const wy = 2.6 + f * 4.0;
+        const ledge = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.35, 1.2), railMat);
+        ledge.position.set(x, wy - 1.3, z + d / 2 + 0.5);
+        group.add(ledge);
+        for (let c = 0; c < cols; c++) {
+          const wx = x - w / 2 + 3.2 + c * ((w - 6.4) / Math.max(1, cols - 1));
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.9), winMat);
+          win.position.set(wx, wy, z + d / 2 + 0.08);
+          group.add(win);
+          if (c % 2 === 0) {
+            const ac = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.65, 0.45), acMat);
+            ac.position.set(wx + 1.8, wy - 0.6, z + d / 2 + 0.28);
+            group.add(ac);
+          }
+        }
+      }
+
+      if (titleText) {
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(12.5, 3.0),
+          new THREE.MeshBasicMaterial({ map: createSignTexture(titleText, '#1e293b', '#fef08a', '#f59e0b', 420, 110) })
+        );
+        sign.position.set(x, h - 1.5, z + d / 2 + 0.18);
+        group.add(sign);
+      }
+
+      scene.add(group);
+      addCollider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 100, titleText);
+      minimapBuildings.push({ x: x - w / 2, z: z - d / 2, w, d, color: '#64748b' });
+    }
+
+    // -------------------------------------------------------------------------
+    // 7C. ENTERABLE HIGH SCHOOL MAIN BUILDING (CELL 5: 5F + 1F CLASSROOMS + 2F BALCONY)
+    // -------------------------------------------------------------------------
+    function buildEnterableHighSchoolMain() {
+      // Footprint: X = [-20, 36] (W=56), Z = [6, 24] (D=18)
+      // 1F (Y = 0 to 4.2):
+      //   - Central Breezeway (穿堂): X = [4, 12], open North & South
+      //   - West Classroom (高三忠): X = [-20, 4], Z = [6, 19], South Hallway Z = [19, 24]
+      //   - East Classroom (高三孝): X = [12, 30], Z = [6, 19], South Hallway Z = [19, 24]
+      //   - East Stairwell (樓梯間): X = [30, 36], Z = [6, 22] -> walks up from Z=20 (Y=0) to Z=8 (Y=4.2)!
+      // 2F (Y = 4.2 to 8.4):
+      //   - Walkable 2F South Corridor / Sniper Balcony: X = [-20, 36], Z = [18, 24], Y = 4.2
+      //   - Upper Floors 2F-5F Core Building: X = [-20, 36], Z = [6, 18], Y = 4.2 to 21.0 (5 Floors!)
+      const g = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({ map: createTileTexture('#f8fafc', '#e2e8f0', 4, 2), roughness: 0.75 });
+      const extMat = new THREE.MeshStandardMaterial({ map: createTileTexture('#fef3c7', '#d6d3d1', 10, 4), roughness: 0.78 });
+      const floorTileMat = new THREE.MeshStandardMaterial({ map: createTileTexture('#e2e8f0', '#94a3b8', 14, 5), roughness: 0.65 });
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.7 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.75 });
+      const chairMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+      const boardMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.85 });
+      const lightTubeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+      // Helper to place solid wall box with vertical minY/maxY collider
+      function addWallSeg(x, y, z, w, h, d, mat = wallMat) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y + h / 2, z);
+        m.castShadow = true; m.receiveShadow = true;
+        g.add(m);
+        addCollider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y + h, '教室牆', y);
+      }
+
+      // 1F Tiled Floor
+      const floor1F = new THREE.Mesh(new THREE.BoxGeometry(56, 0.2, 18), floorTileMat);
+      floor1F.position.set(8, 0.05, 15);
+      floor1F.receiveShadow = true;
+      g.add(floor1F);
+
+      // 1F Ceiling / 2F Floor Slab (leaves opening over stairwell X=[30,36], Z=[8,20])
+      const slabMain = new THREE.Mesh(new THREE.BoxGeometry(50, 0.35, 18), floorTileMat);
+      slabMain.position.set(5, 4.15, 15);
+      slabMain.castShadow = true; slabMain.receiveShadow = true;
+      g.add(slabMain);
+      const slabStairLanding = new THREE.Mesh(new THREE.BoxGeometry(6, 0.35, 4), floorTileMat);
+      slabStairLanding.position.set(33, 4.15, 22);
+      g.add(slabStairLanding);
+
+      // Walkable 2F Balcony & Landing
+      addWalkableFloor(-20, 36, 18, 24, 4.32);
+      addWalkableFloor(29.5, 36.5, 6, 10, 4.32);
+
+      // 2F Balcony Waist-High Railing (女兒牆, Y = 4.3 to 5.4, lets you shoot over it!)
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.7 });
+      const railFront = new THREE.Mesh(new THREE.BoxGeometry(56, 1.15, 0.3), railMat);
+      railFront.position.set(8, 4.9, 23.85);
+      railFront.castShadow = true;
+      g.add(railFront);
+      addCollider(-20, 36, 23.6, 24.1, 5.5, '二樓女兒牆', 4.2);
+
+      // 1F South Corridor Pillars
+      for (let px = -19; px <= 35; px += 6) {
+        if (px > 4 && px < 12) continue;
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.2, 0.65), pillarMat);
+        pil.position.set(px, 2.1, 23.6);
+        pil.castShadow = true;
+        g.add(pil);
+        addCollider(px - 0.35, px + 0.35, 23.25, 23.95, 4.2, '走廊柱', 0);
+      }
+
+      // ---- Build 1F West Classroom (高三忠: X = -20..4, Z = 6..19) ----
+      addWallSeg(-20, 0, 12.5, 0.4, 4.2, 13, extMat); // West outer wall
+      addWallSeg(4, 0, 12.5, 0.4, 4.2, 13, wallMat);   // East wall facing breezeway
+      // North wall with big windows (bottom sill + top header)
+      addWallSeg(-8, 0, 6.2, 24, 1.1, 0.4, extMat);
+      addWallSeg(-8, 3.2, 6.2, 24, 1.0, 0.4, extMat);
+      // South hallway wall with 2 wide open doorways at X=[-17..-14.5] and X=[0.5..3]
+      addWallSeg(-18.5, 0, 19, 3.0, 4.2, 0.35);
+      addWallSeg(-7.0, 0, 19, 15.0, 1.1, 0.35); // Window sill along hallway
+      addWallSeg(-7.0, 3.2, 19, 15.0, 1.0, 0.35);
+      addWallSeg(3.5, 0, 19, 1.0, 4.2, 0.35);
+
+      // ---- Build 1F East Classroom (高三孝: X = 12..30, Z = 6..19) ----
+      addWallSeg(12, 0, 12.5, 0.4, 4.2, 13, wallMat);  // West wall facing breezeway
+      addWallSeg(30, 0, 12.5, 0.4, 4.2, 13, wallMat);  // East wall facing stairwell
+      addWallSeg(21, 0, 6.2, 18, 1.1, 0.4, extMat);
+      addWallSeg(21, 3.2, 6.2, 18, 1.0, 0.4, extMat);
+      // South hallway wall with doorways at X=[13..15.5] and X=[26.5..29]
+      addWallSeg(12.5, 0, 19, 1.0, 4.2, 0.35);
+      addWallSeg(21.0, 0, 19, 11.0, 1.1, 0.35);
+      addWallSeg(21.0, 3.2, 19, 11.0, 1.0, 0.35);
+      addWallSeg(29.5, 0, 19, 1.0, 4.2, 0.35);
+
+      // Helper to furnish a classroom with Blackboard, Podium, Desks, Chairs & Lights
+      function furnishClassroom(minX, maxX, classLabel, boardMsg) {
+        const cx = (minX + maxX) / 2;
+        // Classroom door sign above hallway
+        const cSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.4, 0.7),
+          new THREE.MeshBasicMaterial({ map: createSignTexture(classLabel, '#1e3a8a', '#fef08a', '#ffffff', 220, 72) })
+        );
+        cSign.position.set(cx, 3.65, 19.22);
+        g.add(cSign);
+
+        // Green Blackboard on West wall of classroom
+        const bb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 6.4), boardMat);
+        bb.position.set(minX + 0.32, 2.0, 12.5);
+        g.add(bb);
+        const bbText = new THREE.Mesh(
+          new THREE.PlaneGeometry(6.0, 1.3),
+          new THREE.MeshBasicMaterial({ map: createSignTexture(boardMsg, '#14532d', '#f8fafc', '#854d0e', 480, 120) })
+        );
+        bbText.rotation.y = Math.PI / 2;
+        bbText.position.set(minX + 0.4, 2.0, 12.5);
+        g.add(bbText);
+
+        // Teacher Podium
+        const pod = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 1.6), woodMat);
+        pod.position.set(minX + 2.2, 0.55, 12.5);
+        pod.castShadow = true;
+        g.add(pod);
+
+        // Student Desks & Chairs (Grid)
+        const cols = Math.floor((maxX - minX - 5.5) / 2.6);
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < cols; c++) {
+            const dx = minX + 4.8 + c * 2.5;
+            const dz = 9.0 + r * 3.4;
+            const desk = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.76, 1.1), woodMat);
+            desk.position.set(dx, 0.42, dz);
+            desk.castShadow = true;
+            g.add(desk);
+            const chair = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), chairMat);
+            chair.position.set(dx + 0.65, 0.28, dz);
+            g.add(chair);
+          }
+        }
+
+        // Ceiling Fluorescent Light Tubes
+        for (let lx = minX + 4; lx <= maxX - 3; lx += 5.5) {
+          const tube = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 2.2), lightTubeMat);
+          tube.position.set(lx, 3.92, 12.5);
+          g.add(tube);
+        }
+      }
+
+      furnishClassroom(-20, 4, '高 三 忠', '距離學測剩 42 天 • 教官巡邏中！');
+      furnishClassroom(12, 30, '高 三 孝', '義民高中 5F 教學大樓 • 禁止奔跑');
+
+      // ---- Walkable East Stairwell (X = 30..36, Z = 8..20, climbs from Z=20 Y=0 to Z=8 Y=4.32) ----
+      addWallSeg(36, 0, 14, 0.4, 8.4, 18, extMat); // East outer wall of stairwell
+      addWallSeg(33, 0, 6.2, 6.0, 8.4, 0.4, extMat); // North outer wall of stairwell
+      const stepCount = 16;
+      const stairMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+      for (let i = 0; i < stepCount; i++) {
+        const t = i / stepCount;
+        const sy = (t + 0.5 / stepCount) * 4.32;
+        const sz = 19.6 - t * 11.2;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.28, 0.78), stairMat);
+        step.position.set(33, sy, sz);
+        step.castShadow = true; step.receiveShadow = true;
+        g.add(step);
+      }
+      // Smooth Invisible Ramp for effortless walking up & down stairs!
+      addWalkableRamp(30.2, 35.8, 8.2, 20.2, 4.32, 0.0, 'z');
+      // 2F Top Stair Landing Bridge connecting Stairwell (Z=8) to 2F Balcony (Z=18)
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.35, 10), floorTileMat);
+      bridge.position.set(33, 4.15, 13);
+      g.add(bridge);
+
+      // ---- Upper Floors (2F..5F Core Block: Y = 4.2 to 21.0, Z = 6 to 18) ----
+      const upperH = 16.8;
+      const upperBody = new THREE.Mesh(new THREE.BoxGeometry(50, upperH, 12), extMat);
+      upperBody.position.set(5, 4.2 + upperH / 2, 12);
+      upperBody.castShadow = true; upperBody.receiveShadow = true;
+      g.add(upperBody);
+      addCollider(-20, 30, 6, 18, 22, '高中部上層', 4.2);
+
+      // Roof + Rooftop Water Towers + Big Sign
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(57, 1.1, 19), new THREE.MeshStandardMaterial({ color: 0x991b1b }));
+      roof.position.set(8, 21.5, 15);
+      g.add(roof);
+
+      const tankMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 });
+      [-12, 8, 26].forEach(tx => {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.6, 12), tankMat);
+        tank.position.set(tx, 23.2, 12);
+        g.add(tank);
+      });
+
+      // Upper Windows & Corridors (2F to 5F)
+      const winMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.6 });
+      for (let f = 1; f < 5; f++) {
+        const wy = 2.4 + f * 4.1;
+        if (f >= 2) {
+          const ledge = new THREE.Mesh(new THREE.BoxGeometry(56.5, 0.35, 1.4), railMat);
+          ledge.position.set(8, wy - 1.4, 18.7);
+          g.add(ledge);
+        }
+        for (let wx = -16; wx <= 26; wx += 6) {
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), winMat);
+          win.position.set(wx, wy, 18.08);
+          g.add(win);
+        }
+      }
+
+      const mainSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 3.4),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('義 民 高 中 部 (5F • 可進入教室)', '#7f1d1d', '#fef08a', '#f59e0b', 560, 110) })
+      );
+      mainSign.position.set(8, 19.0, 18.18);
+      g.add(mainSign);
+
+      scene.add(g);
+      minimapBuildings.push({ x: -20, z: 6, w: 56, d: 18, color: '#38bdf8' });
+    }
+
+    function buildYiminBuildings() {
+      // User's 9-Grid Exact Layout:
+      // Cells 7 & 9: 高中部 (5F, H=21m) flanking the main gate courtyard
+      createDetailedBuilding(-48, 62, 34, 21, 14, '#fef3c7', 0x991b1b, '高 中 部 西 棟 (5F)');
+      createDetailedBuilding(58, 56, 44, 21, 16, '#fef3c7', 0x991b1b, '高 中 部 東 棟 (5F)');
+
+      // Cells 2 & 3: 國中部 (4F, H=16.5m) on North-Center & North-East
+      createDetailedBuilding(24, -66, 38, 16.5, 16, '#fde68a', 0x15803d, '國 中 部 北 棟 (4F)');
+      createDetailedBuilding(68, -44, 18, 16.5, 56, '#fde68a', 0x15803d, '國 中 部 東 棟 (4F)');
+    }
+
+    function buildGymnasium() {
+      // Cell 1 (Back-Left): 義民禮堂 (活動中心)
+      const x = -58, z = -62, w = 42, h = 14, d = 28;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+      body.position.set(x, h / 2, z);
+      body.castShadow = true; body.receiveShadow = true;
+      scene.add(body);
+
+      const glass = new THREE.Mesh(
+        new THREE.PlaneGeometry(28, 8.5),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.7 })
+      );
+      glass.position.set(x, 5.8, z + d / 2 + 0.08);
+      scene.add(glass);
+
+      const roof = new THREE.Mesh(
+        new THREE.CylinderGeometry(d / 2, d / 2, w, 16, 1, false, 0, Math.PI),
+        new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.5 })
+      );
+      roof.rotation.z = Math.PI / 2;
+      roof.scale.set(0.35, 1, 1);
+      roof.position.set(x, h, z);
+      scene.add(roof);
+
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(15, 3.2),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('義 民 禮 堂 (活動中心)', '#1e3a8a', '#ffffff', '#facc15', 460, 110) })
+      );
+      sign.position.set(x, h - 1.8, z + d / 2 + 0.16);
+      scene.add(sign);
+
+      addCollider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 100, '義民禮堂');
+      minimapBuildings.push({ x: x - w / 2, z: z - d / 2, w, d, color: '#eab308' });
+    }
+
+    function buildTrackAndGrandstand() {
+      // Cell 4 (Mid-Left): PU 紅土操場 + 司令台
+      const tx = -56, tz = 8;
+      const trackOuter = new THREE.Mesh(
+        new THREE.CylinderGeometry(26, 26, 0.12, 40),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.85 })
+      );
+      trackOuter.scale.set(1.0, 1, 1.45);
+      trackOuter.position.set(tx, 0.06, tz);
+      trackOuter.receiveShadow = true;
+      scene.add(trackOuter);
+
+      [21, 23.6].forEach(r => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(r, r + 0.25, 40),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.scale.set(1.0, 1.45, 1);
+        ring.position.set(tx, 0.13, tz);
+        scene.add(ring);
+      });
+
+      const grass = new THREE.Mesh(
+        new THREE.CylinderGeometry(18, 18, 0.15, 36),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.95 })
+      );
+      grass.scale.set(1.0, 1, 1.45);
+      grass.position.set(tx, 0.08, tz);
+      grass.receiveShadow = true;
+      scene.add(grass);
+
+      // Soccer Goals
+      const goalMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+      [-19, 19].forEach(dz => {
+        const g = new THREE.Group();
+        const top = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.2, 0.2), goalMat);
+        top.position.y = 2.4; g.add(top);
+        [-3.2, 3.2].forEach(px => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.4, 0.2), goalMat);
+          post.position.set(px, 1.2, 0); g.add(post);
+        });
+        g.position.set(tx, 0.15, tz + dz);
+        scene.add(g);
+      });
+
+      // 司令台 + Twin Flagpoles
+      const gx = -86, gz = 8;
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(8, 2.4, 22), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+      stand.position.set(gx, 1.2, gz);
+      stand.castShadow = true;
+      scene.add(stand);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.6, 23), new THREE.MeshStandardMaterial({ color: 0x991b1b }));
+      canopy.position.set(gx + 0.5, 6.4, gz);
+      canopy.castShadow = true;
+      scene.add(canopy);
+      addCollider(gx - 4, gx + 4, gz - 11, gz + 11, 100, '司令台');
+
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7 });
+      const pole1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 13, 8), poleMat);
+      pole1.position.set(gx + 5.5, 6.5, gz - 2); scene.add(pole1);
+      flagROC = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), new THREE.MeshStandardMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
+      flagROC.position.set(gx + 7.1, 11.8, gz - 2); scene.add(flagROC);
+
+      const pole2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 11.5, 8), poleMat);
+      pole2.position.set(gx + 5.5, 5.75, gz + 2); scene.add(pole2);
+      flagSchool = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.8), new THREE.MeshStandardMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
+      flagSchool.position.set(gx + 6.9, 10.4, gz + 2); scene.add(flagSchool);
+    }
+
+    function buildEnterableTuckShop() {
+      // Cell 6 (Mid-Right): Enterable 義民福利社 (X = 56..76, Z = 6..22, faces West toward courtyard!)
+      const g = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.8 });
+      const floorMat = new THREE.MeshStandardMaterial({ map: createTileTexture('#fef9c3', '#fde047', 6, 4), roughness: 0.6 });
+      const x = 66, z = 14, w = 20, h = 5.4, d = 16;
+
+      // Floor & Roof
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), floorMat);
+      fl.position.set(x, 0.08, z); fl.receiveShadow = true; g.add(fl);
+      const rf = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 0.5, d + 1), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+      rf.position.set(x, h + 0.25, z); rf.castShadow = true; g.add(rf);
+
+      // 3 Solid Walls (North, South, East) + West Entrance Wall with wide 6m opening!
+      function shopWall(wx, wz, ww, wd) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(ww, h, wd), wallMat);
+        m.position.set(wx, h / 2, wz); m.castShadow = true; m.receiveShadow = true;
+        g.add(m);
+        addCollider(wx - ww / 2, wx + ww / 2, wz - wd / 2, wz + wd / 2, h, '福利社牆', 0);
+      }
+      shopWall(x, z - d / 2, w, 0.4);        // North
+      shopWall(x, z + d / 2, w, 0.4);        // South
+      shopWall(x + w / 2, z, 0.4, d);        // East
+      shopWall(x - w / 2, z - 5.5, 0.4, 5);  // West-North wing
+      shopWall(x - w / 2, z + 5.5, 0.4, 5);  // West-South wing
+
+      // Red Awning & Sign on West Front
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, d + 1), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+      awning.position.set(x - w / 2 - 1.4, 4.2, z);
+      awning.rotation.z = -0.22;
+      g.add(awning);
+
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(12, 2.6),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('義 民 福 利 社 (可進入)', '#dc2626', '#fef08a', '#ffffff', 420, 100) })
+      );
+      sign.rotation.y = -Math.PI / 2;
+      sign.position.set(x - w / 2 - 0.25, h + 1.0, z);
+      g.add(sign);
+
+      // Interior Checkout Counter & Snack Shelves!
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 8.0), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+      counter.position.set(x + 5.5, 0.6, z);
+      g.add(counter);
+      addCollider(x + 4.8, x + 6.2, z - 4, z + 4, 1.2, '福利社櫃檯', 0);
+
+      // Snack Shelves & Beverage Fridges
+      [z - 4.5, z + 4.5].forEach(sz => {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.9, 1.1), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+        shelf.position.set(x - 1.5, 1.0, sz);
+        g.add(shelf);
+        addCollider(x - 4.8, x + 1.8, sz - 0.6, sz + 0.6, 2.0, '貨架', 0);
+      });
+
+      // Vending Machines outside West wall
+      [0x2563eb, 0xdc2626, 0x16a34a].forEach((col, i) => {
+        const vm = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 2.6, 1.5),
+          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25 })
+        );
+        vm.position.set(x - w / 2 - 0.8, 1.35, z + 3.6 + i * 2.0);
+        g.add(vm);
+      });
+
+      // Outdoor Basketball Court (Center-North between buildings, X = 12, Z = -28)
+      const cx = 12, cz = -28;
+      const court = new THREE.Mesh(new THREE.PlaneGeometry(28, 20), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.8 }));
+      court.rotation.x = -Math.PI / 2;
+      court.position.set(cx, 0.05, cz);
+      court.receiveShadow = true;
+      g.add(court);
+
+      [-12.5, 12.5].forEach(dx => {
+        const hg = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        pole.position.y = 2.5; hg.add(pole);
+        const board = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, 2.4), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        board.position.set(dx > 0 ? -0.6 : 0.6, 4.4, 0); hg.add(board);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 16), new THREE.MeshStandardMaterial({ color: 0xf97316 }));
+        rim.rotation.x = Math.PI / 2; rim.position.set(dx > 0 ? -1.05 : 1.05, 3.9, 0); hg.add(rim);
+        hg.position.set(cx + dx, 0, cz);
+        g.add(hg);
+      });
+
+      scene.add(g);
+      minimapBuildings.push({ x: x - w / 2, z: z - d / 2, w, d, color: '#ef4444' });
+    }
+
+    function buildBikeShed() {
+      // 腳踏車棚 (Southeast near Gate)
+      const sx = 32, sz = 62;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(16, 0.3, 8), new THREE.MeshStandardMaterial({ color: 0x0f766e }));
+      roof.position.set(sx, 3.4, sz);
+      roof.castShadow = true;
+      scene.add(roof);
+      [[-7.5, -3.5], [7.5, -3.5], [-7.5, 3.5], [7.5, 3.5]].forEach(([dx, dz]) => {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.4, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        p.position.set(sx + dx, 1.7, sz + dz);
+        scene.add(p);
+      });
+    }
+
+    function buildStreetShopsAndTrafficLights() {
+      // Traffic Light Pole at 中正西路 Crosswalk
+      const tlPole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 7.5, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      tlPole.position.set(14, 3.75, 83);
+      scene.add(tlPole);
+      const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 0.6), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+      tlBox.position.set(14, 6.8, 83.4);
+      scene.add(tlBox);
+      [0xef4444, 0xfacc15, 0x22c55e].forEach((c, i) => {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: c }));
+        bulb.position.set(14, 7.4 - i * 0.6, 83.75);
+        scene.add(bulb);
+      });
+
+      // 7-11 Style Convenience Store
+      const cs = new THREE.Mesh(new THREE.BoxGeometry(18, 6.5, 11), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+      cs.position.set(22, 3.25, 118);
+      cs.castShadow = true; scene.add(cs);
+      const csSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, 2.6),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('7-ELEVEN 中正西路門市', '#15803d', '#ffffff', '#f97316', 420, 110) })
+      );
+      csSign.position.set(22, 5.6, 112.4); csSign.rotation.y = Math.PI;
+      scene.add(csSign);
+      addCollider(13, 31, 112.5, 123.5, 100, '超商');
+
+      // 竹北珍奶手搖飲店
+      const bt = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 11), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+      bt.position.set(-20, 3.1, 118);
+      bt.castShadow = true; scene.add(bt);
+      const btSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(13, 2.6),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('竹北珍奶手搖飲店', '#92400e', '#fef08a', '#f59e0b', 420, 110) })
+      );
+      btSign.position.set(-20, 5.4, 112.4); btSign.rotation.y = Math.PI;
+      scene.add(btSign);
+      addCollider(-28, -12, 112.5, 123.5, 100, '珍奶店');
+      minimapBuildings.push({ x: -28, z: 112.5, w: 16, d: 11, color: '#f59e0b' });
+
+      // 義民早午餐店
+      const bf = new THREE.Mesh(new THREE.BoxGeometry(16, 6.0, 11), new THREE.MeshStandardMaterial({ color: 0xffedd5 }));
+      bf.position.set(-44, 3.0, 118);
+      bf.castShadow = true; scene.add(bf);
+      const bfSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(13, 2.6),
+        new THREE.MeshBasicMaterial({ map: createSignTexture('義民美而美早餐店', '#ea580c', '#ffffff', '#fef08a', 420, 110) })
+      );
+      bfSign.position.set(-44, 5.2, 112.4); bfSign.rotation.y = Math.PI;
+      scene.add(bfSign);
+      addCollider(-52, -36, 112.5, 123.5, 100, '早餐店');
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. PLAYER, VEHICLES, ARMED INSTRUCTORS & STUDENTS
+    // -------------------------------------------------------------------------
+    function buildPlayer() {
+      if (playerRig) scene.remove(playerRig.root);
+      const cfg = OUTFITS[GAME.outfitIndex];
+      const wId = WEAPONS[GAME.weaponIndex].id;
+      playerRig = createRealisticHuman({ ...cfg, weapon: wId === 'fists' ? null : wId });
+      playerRig.root.position.copy(playerState.pos);
+      playerRig.root.rotation.y = playerState.rotY;
+      scene.add(playerRig.root);
+      document.getElementById('outfit-badge').textContent = cfg.label;
+    }
+
+    function equipWeapon(idx) {
+      GAME.weaponIndex = (idx + WEAPONS.length) % WEAPONS.length;
+      const w = WEAPONS[GAME.weaponIndex];
+      if (playerRig) {
+        while (playerRig.weaponMount.children.length > 0) {
+          playerRig.weaponMount.remove(playerRig.weaponMount.children[0]);
+        }
+        if (w.id !== 'fists') {
+          playerRig.weaponMesh = createWeaponMesh(w.id);
+          playerRig.weaponMount.add(playerRig.weaponMesh);
+        } else {
+          playerRig.weaponMesh = null;
+        }
+      }
+      // Update First-Person Viewmodel Weapon
+      if (fpsWeaponGroup) {
+        while (fpsWeaponGroup.children.length > 0) {
+          fpsWeaponGroup.remove(fpsWeaponGroup.children[0]);
+        }
+        if (w.id !== 'fists') {
+          const vm = createWeaponMesh(w.id);
+          vm.rotation.y = Math.PI; // Point barrel forward (-Z in camera space)
+          vm.position.set(0.24, -0.22, -0.45);
+          fpsWeaponGroup.add(vm);
+        }
+      }
+      document.getElementById('weapon-name').textContent = w.name;
+      for (let i = 1; i <= 4; i++) {
+        const el = document.getElementById(`slot-${i}`);
+        el.className = (i - 1 === GAME.weaponIndex)
+          ? 'px-1.5 py-0.5 rounded bg-amber-400 text-slate-950'
+          : 'px-1.5 py-0.5 rounded bg-slate-800 text-slate-300';
+      }
+    }
+
+    function toggleViewMode() {
+      GAME.firstPerson = !GAME.firstPerson;
+      const btn = document.getElementById('hud-view-btn');
+      if (btn) btn.textContent = GAME.firstPerson ? '👁️ 視角：第一人稱 [V]' : '👁️ 視角：第三人稱 [V]';
+      showToast(GAME.firstPerson ? '🎯 已切換為第一人稱 FPS 視角（室內對槍推薦！）' : '🎥 已切換為第三人稱 GTA 視角');
+    }
+
+    function setMobileMode(enabled) {
+      GAME.isMobile = enabled;
+      const mobEl = document.getElementById('mobile-controls');
+      const btn = document.getElementById('hud-mobile-btn');
+      const banner = document.getElementById('pointer-unlock-banner');
+      if (mobEl) mobEl.classList.toggle('hidden', !(enabled && GAME.started));
+      if (btn) btn.textContent = enabled ? '📱 觸控模式：開' : '📱 觸控模式：關';
+      if (banner && enabled) banner.classList.add('hidden');
+    }
+
+    function buildVehicles() {
+      function makeVehicle(type, x, z, rotY) {
+        const g = new THREE.Group();
+        let name, icon, maxSpeed, accel, turnSpeed, radius, seatOffset;
+        if (type === 'gogoro') {
+          name = 'Gogoro 電動機車'; icon = '🛵'; maxSpeed = 30; accel = 26; turnSpeed = 2.6; radius = 1.1; seatOffset = new THREE.Vector3(0, 0.52, -0.15);
+          const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 1.9), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }));
+          body.position.y = 0.65; body.castShadow = true; g.add(body);
+          const handle = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, 0.12), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+          handle.position.set(0, 1.45, 0.65); g.add(handle);
+        } else if (type === 'patrol') {
+          name = '教官巡邏休旅車'; icon = '🚓'; maxSpeed = 28; accel = 22; turnSpeed = 2.2; radius = 1.8; seatOffset = new THREE.Vector3(0, 0.6, 0);
+          const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 3.8), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35 }));
+          body.position.y = 0.85; body.castShadow = true; g.add(body);
+          const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.8, 2.1), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+          cabin.position.set(0, 1.7, -0.2); g.add(cabin);
+          const siren = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.26), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.7 }));
+          siren.position.set(0, 2.2, 0.1); g.add(siren);
+        } else {
+          name = '竹北超跑 GT'; icon = '🏎️'; maxSpeed = 38; accel = 32; turnSpeed = 2.5; radius = 1.8; seatOffset = new THREE.Vector3(0, 0.45, 0);
+          const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.68, 4.1), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.2, metalness: 0.4 }));
+          body.position.y = 0.68; body.castShadow = true; g.add(body);
+          const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 1.8), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15 }));
+          cabin.position.set(0, 1.25, -0.2); g.add(cabin);
+        }
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+        scene.add(g);
+        vehicles.push({ type, name, icon, mesh: g, pos: new THREE.Vector3(x, 0, z), rotY, speed: 0, maxSpeed, accel, turnSpeed, radius, seatOffset, hp: 180, dead: false });
+      }
+      makeVehicle('gogoro', 8, 62, Math.PI);
+      makeVehicle('patrol', -18, 44, Math.PI / 2);
+      makeVehicle('sports', 10, 90, -Math.PI / 2);
+    }
+
+    function spawnOfficer(x, z) {
+      const rig = createRealisticHuman({ gender: 'male', outfit: 'officer', hair: 'cap', weapon: 'ar15' });
+      rig.root.position.set(x, 0, z);
+      scene.add(rig.root);
+      officers.push({
+        rig,
+        pos: new THREE.Vector3(x, 0, z),
+        dir: Math.random() * Math.PI * 2,
+        turnTimer: 2 + Math.random() * 3,
+        walkCycle: 0,
+        hp: 100,
+        fireCooldown: 0.8 + Math.random() * 0.6,
+        strafeDir: Math.random() > 0.5 ? 1 : -1,
+        flashTimer: 0
+      });
+    }
+
+    function buildNPCs() {
+      for (let i = 0; i < 12; i++) {
+        const isFem = i % 2 === 0;
+        const rig = createRealisticHuman({
+          gender: isFem ? 'female' : 'male',
+          outfit: i % 3 === 0 ? 'pe' : 'uniform',
+          hair: isFem ? 'ponytail' : 'short',
+          backpack: i % 2 === 0
+        });
+        const sx = (Math.random() - 0.5) * 80;
+        const sz = -18 + Math.random() * 72;
+        rig.root.position.set(sx, 0, sz);
+        scene.add(rig.root);
+        students.push({
+          rig,
+          pos: new THREE.Vector3(sx, 0, sz),
+          dir: Math.random() * Math.PI * 2,
+          turnTimer: 2 + Math.random() * 3,
+          speed: 3.0 + Math.random() * 1.2,
+          panicTimer: 0,
+          walkCycle: Math.random() * 10
+        });
+      }
+
+      // 5 Initial Armed Instructors
+      [[0, 28], [38, 34], [-26, -16], [24, -22], [-42, 40]].forEach(([x, z]) => spawnOfficer(x, z));
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. SHOOTING, TRACERS, SPARKS & PICKUPS
+    // -------------------------------------------------------------------------
+    function spawnTracer(start, end, colorHex = 0xfef08a) {
+      const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+      const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 });
+      const line = new THREE.Line(geo, mat);
+      scene.add(line);
+      tracers.push({ line, life: 0.085 });
+    }
+
+    function spawnSparks(pos, colorHex = 0xfbbf24, count = 6) {
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.12, 0.12),
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
+        m.position.copy(pos);
+        scene.add(m);
+        sparks.push({
+          mesh: m,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 8, 2 + Math.random() * 5, (Math.random() - 0.5) * 8),
+          life: 0.35
+        });
+      }
+    }
+
+    function spawnPickup(pos) {
+      const isArmor = Math.random() > 0.5;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.45, 0.65),
+        new THREE.MeshStandardMaterial({
+          color: isArmor ? 0x38bdf8 : 0x22c55e,
+          emissive: isArmor ? 0x0284c7 : 0x16a34a,
+          emissiveIntensity: 0.5
+        })
+      );
+      mesh.position.set(pos.x, 0.6, pos.z);
+      scene.add(mesh);
+      pickups.push({ mesh, pos: new THREE.Vector3(pos.x, 0.6, pos.z), type: isArmor ? 'armor' : 'hp' });
+    }
+
+    function firePlayerWeapon() {
+      if (GAME.activeVehicle || GAME.wasted) return;
+      const w = WEAPONS[GAME.weaponIndex];
+      GAME.fireCooldown = w.fireRate;
+      GAME.recoilOffset = Math.min(0.18, GAME.recoilOffset + w.recoil);
+
+      // Sound
+      if (w.id === 'ar15') SoundFX.gunAR15();
+      else if (w.id === 'm9') SoundFX.gunM9();
+      else if (w.id === 'm870') SoundFX.gunM870();
+      else SoundFX.punch();
+
+      // Alert nearby students to panic!
+      if (w.id !== 'fists') {
+        students.forEach(s => {
+          if (s.pos.distanceTo(playerState.pos) < 42) s.panicTimer = 8;
+        });
+        if (GAME.wanted === 0) {
+          GAME.wanted = 1;
+          SoundFX.whistle();
+          showToast('武裝教官：「校園內禁止開槍！全體教官舉槍警戒！」');
+        }
+      }
+
+      // Muzzle Flash
+      const muzzlePos = playerState.pos.clone().add(new THREE.Vector3(0, 1.48, 0));
+      if (GAME.firstPerson && fpsWeaponGroup && fpsWeaponGroup.children[0]) {
+        const mf = fpsWeaponGroup.children[0].getObjectByName('muzzleFlash');
+        if (mf) {
+          mf.visible = true;
+          mf.getWorldPosition(muzzlePos);
+          setTimeout(() => { mf.visible = false; }, 45);
+        }
+        muzzleLight.position.copy(muzzlePos);
+        muzzleLight.intensity = 3.5;
+        setTimeout(() => { muzzleLight.intensity = 0; }, 50);
+      } else if (playerRig && playerRig.weaponMesh) {
+        const mf = playerRig.weaponMesh.getObjectByName('muzzleFlash');
+        if (mf) {
+          mf.visible = true;
+          mf.getWorldPosition(muzzlePos);
+          setTimeout(() => { mf.visible = false; }, 45);
+        }
+        muzzleLight.position.copy(muzzlePos);
+        muzzleLight.intensity = 3.5;
+        setTimeout(() => { muzzleLight.intensity = 0; }, 50);
+      }
+
+      const spread = GAME.isADS ? w.adsSpread : w.spread;
+
+      for (let p = 0; p < w.pellets; p++) {
+        const ndc = new THREE.Vector2((Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * spread * 2);
+        raycaster.setFromCamera(ndc, camera);
+        const rayOrigin = raycaster.ray.origin;
+        const rayDir = raycaster.ray.direction;
+
+        let bestDist = w.range;
+        let hitOfficer = null;
+        let hitVehicle = null;
+        let hitPoint = rayOrigin.clone().addScaledVector(rayDir, w.range);
+
+        // Check Officer Hits (bounding sphere around torso/head)
+        for (let i = 0; i < officers.length; i++) {
+          const off = officers[i];
+          const center = off.pos.clone().add(new THREE.Vector3(0, 1.15, 0));
+          const toCenter = center.clone().sub(rayOrigin);
+          const proj = toCenter.dot(rayDir);
+          if (proj > 0 && proj < bestDist) {
+            const closest = rayOrigin.clone().addScaledVector(rayDir, proj);
+            if (closest.distanceTo(center) < 0.85) {
+              bestDist = proj;
+              hitOfficer = off;
+              hitPoint = closest;
+            }
+          }
+        }
+
+        // Check Vehicle Hits
+        if (!hitOfficer) {
+          for (let i = 0; i < vehicles.length; i++) {
+            const v = vehicles[i];
+            if (v.dead) continue;
+            const center = v.pos.clone().add(new THREE.Vector3(0, 0.9, 0));
+            const toCenter = center.clone().sub(rayOrigin);
+            const proj = toCenter.dot(rayDir);
+            if (proj > 0 && proj < bestDist) {
+              const closest = rayOrigin.clone().addScaledVector(rayDir, proj);
+              if (closest.distanceTo(center) < v.radius + 0.3) {
+                bestDist = proj;
+                hitVehicle = v;
+                hitPoint = closest;
+              }
+            }
+          }
+        }
+
+        // Check Custom SketchUp .glb Wall / Floor Hits
+        if (customMeshes.length > 0 && w.id !== 'fists') {
+          raycaster.far = bestDist;
+          const customHits = raycaster.intersectObjects(customMeshes, false);
+          if (customHits.length > 0 && customHits[0].distance < bestDist) {
+            bestDist = customHits[0].distance;
+            hitPoint = customHits[0].point;
+            hitOfficer = null;
+            hitVehicle = null;
+          }
+          raycaster.far = Infinity;
+        }
+
+        if (w.id !== 'fists') {
+          spawnTracer(muzzlePos, hitPoint, 0xfef08a);
+        }
+
+        if (hitOfficer) {
+          hitOfficer.hp -= w.damage;
+          spawnSparks(hitPoint, 0xef4444, 5);
+          SoundFX.hitmarker();
+          GAME.hitmarkerTimer = 0.14;
+          if (hitOfficer.hp <= 0) {
+            const idx = officers.indexOf(hitOfficer);
+            if (idx !== -1) {
+              scene.remove(hitOfficer.rig.root);
+              officers.splice(idx, 1);
+              spawnPickup(hitOfficer.pos);
+              GAME.kills += 1;
+              GAME.score += 150;
+              GAME.wanted = Math.min(5, Math.max(GAME.wanted, Math.ceil(GAME.kills / 2) + 1));
+              showToast(`擊倒武裝教官！分數 +$150 (通緝星數：${GAME.wanted}★)`);
+            }
+          }
+        } else if (hitVehicle) {
+          hitVehicle.hp -= w.damage;
+          spawnSparks(hitPoint, 0xfb923c, 6);
+          if (hitVehicle.hp <= 0 && !hitVehicle.dead) {
+            hitVehicle.dead = true;
+            SoundFX.explosion();
+            spawnSparks(hitVehicle.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xf97316, 22);
+            hitVehicle.mesh.traverse(c => {
+              if (c.isMesh) c.material = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.95 });
+            });
+            showToast('💥 載具爆炸了！');
+          }
+        } else if (w.id !== 'fists') {
+          spawnSparks(hitPoint, 0xfef08a, 3);
+        }
+      }
+    }
+
+    function damagePlayer(amount) {
+      if (GAME.wasted) return;
+      GAME.damageFlash = 0.35;
+      if (GAME.armor > 0) {
+        const absorb = Math.min(GAME.armor, amount);
+        GAME.armor -= absorb;
+        amount -= absorb;
+      }
+      if (amount > 0) GAME.hp = Math.max(0, GAME.hp - amount);
+
+      if (GAME.hp <= 0) {
+        GAME.wasted = true;
+        document.exitPointerLock?.();
+        document.getElementById('wasted-stats').textContent = `本次擊倒武裝教官：${GAME.kills} 名 | 總分：$${GAME.score}`;
+        document.getElementById('wasted-screen').classList.remove('hidden');
+        SoundFX.explosion();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. MISSIONS
+    // -------------------------------------------------------------------------
+    function createBeaconRing(x, z, colorHex, radius = 2.5) {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.2, 10, 24), new THREE.MeshBasicMaterial({ color: colorHex }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.25; g.add(ring);
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.8, radius * 0.8, 7.5, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+      );
+      beam.position.y = 3.75; g.add(beam);
+      g.position.set(x, 0, z);
+      scene.add(g);
+      return g;
+    }
+
+    function buildMissionMarkers() {
+      [
+        { id: 'bread', title: '福利社突圍', pos: new THREE.Vector3(8, 0, 38), color: 0xfacc15, target: new THREE.Vector3(54, 0, 14), reward: 200 },
+        { id: 'boba', title: '翻牆買珍奶', pos: new THREE.Vector3(8, 0, -4), color: 0x38bdf8, target: new THREE.Vector3(-20, 0, 109), reward: 350 },
+        { id: 'track', title: '操場大亂鬥', pos: new THREE.Vector3(-24, 0, 26), color: 0xa855f7, target: new THREE.Vector3(-56, 0, 8), reward: 300 }
+      ].forEach(m => {
+        m.mesh = createBeaconRing(m.pos.x, m.pos.z, m.color, 2.4);
+        missionMarkers.push(m);
+      });
+    }
+
+    function startMission(m) {
+      GAME.activeMission = m;
+      missionMarkers.forEach(mk => mk.mesh.visible = false);
+      checkpoints.forEach(c => scene.remove(c.mesh));
+      checkpoints.length = 0;
+      checkpoints.push({ pos: m.target.clone(), mesh: createBeaconRing(m.target.x, m.target.z, m.color, 3.2) });
+      document.getElementById('mission-status-text').innerHTML = `<b class="text-amber-300">${m.title}</b><br/>前往雷達上的黃色發光目標點！`;
+      showToast(`任務開始：${m.title}`);
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. MAIN UPDATE LOOP (60fps)
+    // -------------------------------------------------------------------------
+    function updateGame(dt) {
+      if (!GAME.started || GAME.wasted) return;
+      GAME.time += dt;
+
+      if (flagROC) flagROC.rotation.y = Math.sin(GAME.time * 4.5) * 0.25;
+      if (flagSchool) flagSchool.rotation.y = Math.sin(GAME.time * 4.8 + 1) * 0.25;
+
+      if (GAME.fireCooldown > 0) GAME.fireCooldown -= dt;
+      if (GAME.reloadAnim > 0) GAME.reloadAnim = Math.max(0, GAME.reloadAnim - dt * 1.4);
+      GAME.recoilOffset *= Math.pow(0.02, dt);
+
+      // Full-Auto Fire (supports both PC Pointer Lock and Mobile Touch Fire)
+      if (GAME.mouseDown && (GAME.pointerLocked || GAME.isMobile) && GAME.fireCooldown <= 0 && !GAME.activeVehicle) {
+        if (WEAPONS[GAME.weaponIndex].auto) firePlayerWeapon();
+      }
+
+      // Hitmarker & Vignette
+      if (GAME.hitmarkerTimer > 0) {
+        GAME.hitmarkerTimer -= dt;
+        document.getElementById('hitmarker').style.opacity = '1';
+      } else {
+        document.getElementById('hitmarker').style.opacity = '0';
+      }
+      if (GAME.damageFlash > 0) {
+        GAME.damageFlash -= dt;
+        document.getElementById('damage-vignette').style.opacity = String(Math.min(1, GAME.damageFlash * 2.5));
+      } else {
+        document.getElementById('damage-vignette').style.opacity = '0';
+      }
+
+      if (GAME.toastTimer > 0) {
+        GAME.toastTimer -= dt;
+        if (GAME.toastTimer <= 0) document.getElementById('toast-msg').classList.add('hidden');
+      }
+
+      // Update Player or Vehicle
+      if (GAME.activeVehicle) {
+        updateVehicleDriving(GAME.activeVehicle, dt);
+        playerState.pos.copy(GAME.activeVehicle.pos);
+        const offset = GAME.activeVehicle.seatOffset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), GAME.activeVehicle.rotY);
+        playerRig.root.position.copy(GAME.activeVehicle.pos).add(offset);
+        playerRig.root.rotation.y = GAME.activeVehicle.rotY;
+        animateHumanoid(playerRig, 'idle', 0, false, false, true, false);
+      } else {
+        updatePlayerOnFoot(dt);
+      }
+
+      updateStudents(dt);
+      updateArmedOfficers(dt);
+      updateEffectsAndPickups(dt);
+      updateMissionsAndHints(dt);
+      updateCamera(dt);
+      updateHUD();
+      drawMinimap();
+    }
+
+    function updatePlayerOnFoot(dt) {
+      let ix = 0, iz = 0;
+      if (GAME.keys['KeyW']) iz -= 1;
+      if (GAME.keys['KeyS']) iz += 1;
+      if (GAME.keys['KeyA']) ix -= 1;
+      if (GAME.keys['KeyD']) ix += 1;
+
+      // Merge virtual joystick analog input for mobile
+      if (Math.abs(GAME.mobileMoveX) > 0.08 || Math.abs(GAME.mobileMoveZ) > 0.08) {
+        ix += GAME.mobileMoveX;
+        iz += GAME.mobileMoveZ;
+      }
+
+      const isMoving = Math.abs(ix) > 0.05 || Math.abs(iz) > 0.05;
+      const isSprint = ((GAME.keys['ShiftLeft'] || GAME.keys['ShiftRight']) || GAME.mobileSprint) && isMoving && !GAME.isADS;
+      const speed = GAME.isADS ? 5.2 : (isSprint ? 14.5 : 8.8);
+
+      if (isMoving) {
+        const len = Math.hypot(ix, iz);
+        if (len > 1) { ix /= len; iz /= len; }
+        const sinY = Math.sin(GAME.cameraYaw);
+        const cosY = Math.cos(GAME.cameraYaw);
+        const mx = ix * cosY + iz * sinY;
+        const mz = -ix * sinY + iz * cosY;
+        const prevPos = playerState.pos.clone();
+        playerState.pos.x += mx * speed * dt;
+        playerState.pos.z += mz * speed * dt;
+        resolveCustomModelWallMove(prevPos, playerState.pos, playerState.radius);
+        playerState.walkCycle += dt * (isSprint ? 14 : 9.5);
+      }
+
+      // TPS Aiming: Player always faces camera aim direction!
+      const targetRot = GAME.cameraYaw + Math.PI;
+      let diff = targetRot - playerState.rotY;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      playerState.rotY += diff * Math.min(1, 18 * dt);
+
+      if (GAME.keys['Space'] && playerState.onGround) {
+        playerState.vel.y = 11.8;
+        playerState.onGround = false;
+      }
+      playerState.vel.y -= 28 * dt;
+      playerState.pos.y += playerState.vel.y * dt;
+      const floorY = getCustomFloorHeight(playerState.pos);
+      if (playerState.pos.y <= floorY) {
+        playerState.pos.y = floorY;
+        playerState.vel.y = 0;
+        playerState.onGround = true;
+      }
+
+      resolveCollisions(playerState.pos, playerState.radius);
+      playerRig.root.position.copy(playerState.pos);
+      playerRig.root.rotation.y = playerState.rotY;
+      animateHumanoid(playerRig, isMoving ? 'move' : 'idle', playerState.walkCycle, isSprint, !playerState.onGround, false, WEAPONS[GAME.weaponIndex].id !== 'fists', GAME.reloadAnim);
+    }
+
+    function updateVehicleDriving(v, dt) {
+      if (v.dead) { v.speed = 0; return; }
+      let throttle = 0, steer = 0;
+      if (GAME.keys['KeyW']) throttle += 1;
+      if (GAME.keys['KeyS']) throttle -= 1;
+      if (GAME.keys['KeyA']) steer += 1;
+      if (GAME.keys['KeyD']) steer -= 1;
+
+      // Mobile joystick driving support (up/down = throttle, left/right = steer)
+      if (Math.abs(GAME.mobileMoveZ) > 0.1) throttle -= GAME.mobileMoveZ;
+      if (Math.abs(GAME.mobileMoveX) > 0.1) steer -= GAME.mobileMoveX;
+      throttle = Math.max(-1, Math.min(1, throttle));
+      steer = Math.max(-1, Math.min(1, steer));
+
+      const boost = GAME.keys['ShiftLeft'] || GAME.keys['ShiftRight'] || GAME.mobileSprint;
+      const maxSpd = boost ? v.maxSpeed * 1.25 : v.maxSpeed;
+
+      if (throttle !== 0) v.speed += throttle * v.accel * dt;
+      else v.speed *= Math.pow(0.25, dt);
+      if (GAME.keys['Space']) v.speed *= Math.pow(0.05, dt);
+
+      v.speed = Math.max(-v.maxSpeed * 0.4, Math.min(maxSpd, v.speed));
+      if (Math.abs(v.speed) > 0.5) v.rotY += steer * v.turnSpeed * (v.speed >= 0 ? 1 : -1) * dt;
+      v.pos.x += Math.sin(v.rotY) * v.speed * dt;
+      v.pos.z += Math.cos(v.rotY) * v.speed * dt;
+      if (resolveCollisions(v.pos, v.radius)) v.speed *= -0.35;
+      v.mesh.position.copy(v.pos);
+      v.mesh.rotation.y = v.rotY;
+    }
+
+    function updateStudents(dt) {
+      const pPos = playerState.pos;
+      students.forEach(s => {
+        if (s.panicTimer > 0) {
+          s.panicTimer -= dt;
+          s.dir = Math.atan2(s.pos.x - pPos.x, s.pos.z - pPos.z);
+          s.pos.x += Math.sin(s.dir) * 9.2 * dt;
+          s.pos.z += Math.cos(s.dir) * 9.2 * dt;
+          s.walkCycle += dt * 14;
+        } else {
+          s.turnTimer -= dt;
+          if (s.turnTimer <= 0) { s.dir += (Math.random() - 0.5) * 2.2; s.turnTimer = 2 + Math.random() * 4; }
+          s.pos.x += Math.sin(s.dir) * s.speed * dt;
+          s.pos.z += Math.cos(s.dir) * s.speed * dt;
+          s.walkCycle += dt * 7;
+        }
+        if (resolveCollisions(s.pos, 0.55) || s.pos.z > 74 || s.pos.z < -84 || Math.abs(s.pos.x) > 88) s.dir += Math.PI * 0.8;
+        s.rig.root.position.copy(s.pos);
+        s.rig.root.rotation.y = s.dir;
+        animateHumanoid(s.rig, 'move', s.walkCycle, s.panicTimer > 0, false, false, false);
+      });
+    }
+
+    function updateArmedOfficers(dt) {
+      const pPos = playerState.pos;
+
+      // Spawn reinforcements based on Wanted level
+      if (GAME.wanted > 0 && officers.length < 3 + GAME.wanted * 2) {
+        GAME.reinforceTimer -= dt;
+        if (GAME.reinforceTimer <= 0) {
+          GAME.reinforceTimer = 5.5;
+          const angle = Math.random() * Math.PI * 2;
+          const sx = Math.max(-85, Math.min(85, pPos.x + Math.cos(angle) * 38));
+          const sz = Math.max(-75, Math.min(72, pPos.z + Math.sin(angle) * 38));
+          spawnOfficer(sx, sz);
+        }
+      }
+
+      officers.forEach(off => {
+        const dx = pPos.x - off.pos.x;
+        const dz = pPos.z - off.pos.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (GAME.wanted > 0 && dist < 75) {
+          // Combat AI: Face player, advance/strafe, fire AR-15!
+          off.dir = Math.atan2(dx, dz);
+          const strafeAngle = off.dir + (Math.PI / 2) * off.strafeDir;
+          if (dist > 18) {
+            off.pos.x += Math.sin(off.dir) * 6.8 * dt;
+            off.pos.z += Math.cos(off.dir) * 6.8 * dt;
+          } else if (dist < 10) {
+            off.pos.x -= Math.sin(off.dir) * 4.0 * dt;
+            off.pos.z -= Math.cos(off.dir) * 4.0 * dt;
+          } else {
+            off.pos.x += Math.sin(strafeAngle) * 4.5 * dt;
+            off.pos.z += Math.cos(strafeAngle) * 4.5 * dt;
+          }
+          off.walkCycle += dt * 11;
+
+          off.fireCooldown -= dt;
+          if (off.fireCooldown <= 0 && dist < 52) {
+            off.fireCooldown = Math.max(0.45, 1.35 - GAME.wanted * 0.14) + Math.random() * 0.4;
+            SoundFX.gunAR15(0.11);
+            const start = off.pos.clone().add(new THREE.Vector3(0, 1.45, 0));
+            const spread = 1.6;
+            const end = pPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, 1.2 + (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * spread));
+            spawnTracer(start, end, 0xef4444);
+
+            if (off.rig.weaponMesh) {
+              const mf = off.rig.weaponMesh.getObjectByName('muzzleFlash');
+              if (mf) { mf.visible = true; setTimeout(() => { mf.visible = false; }, 55); }
+            }
+
+            // Hit chance based on distance
+            if (Math.random() < (dist < 22 ? 0.36 : 0.18)) {
+              damagePlayer(8 + GAME.wanted * 1.5);
+            }
+          }
+        } else {
+          // Patrol
+          off.turnTimer -= dt;
+          if (off.turnTimer <= 0) { off.dir += (Math.random() - 0.5) * 2.0; off.turnTimer = 2.5 + Math.random() * 3; }
+          off.pos.x += Math.sin(off.dir) * 3.4 * dt;
+          off.pos.z += Math.cos(off.dir) * 3.4 * dt;
+          off.walkCycle += dt * 6.5;
+        }
+
+        if (resolveCollisions(off.pos, 0.6)) off.dir += 1.2;
+        off.rig.root.position.copy(off.pos);
+        off.rig.root.rotation.y = off.dir;
+        animateHumanoid(off.rig, 'move', off.walkCycle, GAME.wanted > 0, false, false, true);
+      });
+    }
+
+    function updateEffectsAndPickups(dt) {
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        tracers[i].life -= dt;
+        if (tracers[i].life <= 0) { scene.remove(tracers[i].line); tracers.splice(i, 1); }
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.life -= dt;
+        s.vel.y -= 18 * dt;
+        s.mesh.position.addScaledVector(s.vel, dt);
+        if (s.life <= 0) { scene.remove(s.mesh); sparks.splice(i, 1); }
+      }
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const pk = pickups[i];
+        pk.mesh.rotation.y += 2.5 * dt;
+        if (playerState.pos.distanceTo(pk.pos) < 1.8) {
+          SoundFX.pickup();
+          if (pk.type === 'hp') { GAME.hp = Math.min(100, GAME.hp + 35); showToast('💚 拾取急救包！HP +35'); }
+          else { GAME.armor = Math.min(100, GAME.armor + 35); showToast('💙 拾取防彈護甲！Armor +35'); }
+          scene.remove(pk.mesh);
+          pickups.splice(i, 1);
+        }
+      }
+    }
+
+    function updateMissionsAndHints(dt) {
+      missionMarkers.forEach(m => { if (m.mesh.visible) m.mesh.rotation.y += 1.6 * dt; });
+      checkpoints.forEach(c => c.mesh.rotation.y += 2.2 * dt);
+
+      if (GAME.activeMission && checkpoints.length > 0) {
+        if (playerState.pos.distanceTo(checkpoints[0].pos) < 4.2) {
+          const m = GAME.activeMission;
+          GAME.score += m.reward;
+          scene.remove(checkpoints[0].mesh);
+          checkpoints.length = 0;
+          GAME.activeMission = null;
+          missionMarkers.forEach(mk => mk.mesh.visible = true);
+          document.getElementById('mission-status-text').innerHTML = '任務完成！可自由開火或接取下一個校園任務。';
+          showBanner('MISSION PASSED!', `${m.title} 完成 | 獎金 +$${m.reward}`);
+        }
+      }
+
+      const hintEl = document.getElementById('interaction-hint');
+      if (GAME.activeVehicle) {
+        hintEl.textContent = `按 [F] 下車 | [H] 喇叭 | [Shift] 加速`;
+        hintEl.classList.remove('hidden');
+      } else {
+        let found = null;
+        if (!GAME.activeMission) {
+          for (const m of missionMarkers) if (playerState.pos.distanceTo(m.pos) < 4.0) found = `按 [E] 開始任務：${m.title}`;
+        }
+        if (!found) {
+          for (const v of vehicles) if (!v.dead && playerState.pos.distanceTo(v.pos) < 3.6) found = `按 [F] 駕駛 ${v.name}`;
+        }
+        if (found) { hintEl.textContent = found; hintEl.classList.remove('hidden'); }
+        else hintEl.classList.add('hidden');
+      }
+    }
+
+    function updateCamera(dt) {
+      const target = GAME.activeVehicle ? GAME.activeVehicle.pos : playerState.pos;
+      const useFPS = GAME.firstPerson && !GAME.activeVehicle;
+      const targetFov = useFPS ? (GAME.isADS ? 46 : 68) : (GAME.isADS ? 40 : 60);
+      camera.fov += (targetFov - camera.fov) * Math.min(1, 14 * dt);
+      camera.updateProjectionMatrix();
+
+      // Dynamic Crosshair Spread
+      const gap = GAME.isADS ? 4 : (GAME.mouseDown ? 13 : 8);
+      document.getElementById('ch-top').style.top = `${-gap - 10}px`;
+      document.getElementById('ch-bot').style.top = `${gap}px`;
+      document.getElementById('ch-left').style.left = `${-gap - 10}px`;
+      document.getElementById('ch-right').style.left = `${gap}px`;
+
+      const sinY = Math.sin(GAME.cameraYaw);
+      const cosY = Math.cos(GAME.cameraYaw);
+
+      if (useFPS) {
+        if (playerRig) playerRig.root.visible = false;
+        if (fpsWeaponGroup) {
+          fpsWeaponGroup.visible = true;
+          const vm = fpsWeaponGroup.children[0];
+          if (vm) {
+            const bobX = Math.sin(playerState.walkCycle) * 0.012;
+            const bobY = Math.abs(Math.cos(playerState.walkCycle)) * 0.012;
+            const tx = GAME.isADS ? 0.0 : 0.24;
+            const ty = GAME.isADS ? -0.155 : -0.22;
+            const tz = (GAME.isADS ? -0.36 : -0.46) + GAME.recoilOffset * 0.45;
+            vm.position.lerp(new THREE.Vector3(tx + bobX, ty - bobY - GAME.reloadAnim * 0.12, tz), Math.min(1, 18 * dt));
+            vm.rotation.x = GAME.recoilOffset * 1.4 - GAME.reloadAnim * 0.5;
+          }
+        }
+        camera.position.set(target.x, target.y + 1.66, target.z);
+        const lookDist = 30;
+        camera.lookAt(
+          target.x - sinY * Math.cos(GAME.cameraPitch) * lookDist,
+          target.y + 1.66 - Math.sin(GAME.cameraPitch) * lookDist,
+          target.z - cosY * Math.cos(GAME.cameraPitch) * lookDist
+        );
+        return;
+      }
+
+      if (playerRig) playerRig.root.visible = true;
+      if (fpsWeaponGroup) fpsWeaponGroup.visible = false;
+
+      const dist = GAME.activeVehicle ? 9.5 : (GAME.isADS ? 2.6 : 5.4);
+      const shoulderRight = GAME.activeVehicle ? 0 : (GAME.isADS ? 0.72 : 0.65);
+
+      const rightX = cosY * shoulderRight;
+      const rightZ = -sinY * shoulderRight;
+
+      const camX = target.x + rightX + sinY * Math.cos(GAME.cameraPitch) * dist;
+      const camY = Math.max(1.2, target.y + 1.65 + Math.sin(GAME.cameraPitch) * dist);
+      const camZ = target.z + rightZ + cosY * Math.cos(GAME.cameraPitch) * dist;
+
+      camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, 22 * dt));
+
+      const lookDist = 30;
+      const lookX = target.x + rightX - sinY * Math.cos(GAME.cameraPitch) * lookDist;
+      const lookY = target.y + 1.55 - Math.sin(GAME.cameraPitch) * lookDist;
+      const lookZ = target.z + rightZ - cosY * Math.cos(GAME.cameraPitch) * lookDist;
+      camera.lookAt(lookX, lookY, lookZ);
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. HUD & ROTATING RADAR MINIMAP
+    // -------------------------------------------------------------------------
+    function showToast(msg) {
+      const el = document.getElementById('toast-msg');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      GAME.toastTimer = 2.8;
+    }
+
+    function showBanner(title, sub) {
+      const el = document.getElementById('banner-overlay');
+      document.getElementById('banner-title').textContent = title;
+      document.getElementById('banner-sub').textContent = sub;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function updateHUD() {
+      document.getElementById('score-display').textContent = GAME.score;
+      document.getElementById('kills-display').textContent = GAME.kills;
+      document.getElementById('hp-bar').style.width = `${Math.round(GAME.hp)}%`;
+      document.getElementById('hp-text').textContent = Math.round(GAME.hp);
+      document.getElementById('armor-bar').style.width = `${Math.round(GAME.armor)}%`;
+      document.getElementById('armor-text').textContent = Math.round(GAME.armor);
+
+      const starSpans = document.getElementById('wanted-stars').children;
+      for (let i = 0; i < 5; i++) starSpans[i].className = i < GAME.wanted ? 'star-active' : 'star-inactive';
+
+      const vEl = document.getElementById('vehicle-status');
+      vEl.textContent = GAME.activeVehicle
+        ? `${GAME.activeVehicle.icon} ${GAME.activeVehicle.name} (${Math.round(Math.abs(GAME.activeVehicle.speed) * 3.2)} km/h)`
+        : '🚶 步行中';
+    }
+
+    function drawMinimap() {
+      const canvas = document.getElementById('minimap-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      const scale = 0.8;
+      const pPos = playerState.pos;
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      // Rotate radar with camera yaw!
+      ctx.rotate(GAME.cameraYaw + Math.PI);
+
+      const toR = (wx, wz) => [(wx - pPos.x) * scale, (wz - pPos.z) * scale];
+
+      // Zhongzheng West Rd
+      const [rx1, rz1] = toR(-120, 82);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(rx1, rz1, 240 * scale, 24 * scale);
+
+      // PU Track
+      const [tx, tz] = toR(-56, 8);
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.55)';
+      ctx.beginPath(); ctx.ellipse(tx, tz, 26 * scale, 38 * scale, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Buildings
+      minimapBuildings.forEach(b => {
+        const [bx, bz] = toR(b.x, b.z);
+        ctx.fillStyle = b.color;
+        ctx.fillRect(bx, bz, b.w * scale, b.d * scale);
+      });
+
+      // Vehicles
+      vehicles.forEach(v => {
+        if (v.dead) return;
+        const [vx, vz] = toR(v.pos.x, v.pos.z);
+        ctx.fillStyle = '#22d3ee';
+        ctx.beginPath(); ctx.arc(vx, vz, 3.5, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // Checkpoints / Missions
+      const list = checkpoints.length > 0 ? checkpoints : missionMarkers;
+      list.forEach(m => {
+        const [mx, mz] = toR(m.pos.x, m.pos.z);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(mx, mz, 4.5, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // Armed Officers
+      officers.forEach(off => {
+        const [ox, oz] = toR(off.pos.x, off.pos.z);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(ox, oz, 4.2, 0, Math.PI * 2); ctx.fill();
+      });
+
+      ctx.restore();
+
+      // Center Player Arrow (always points up on rotating radar)
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // -------------------------------------------------------------------------
+    // 13. INPUT & POINTER LOCK CONTROLS
+    // -------------------------------------------------------------------------
+    function setupControls() {
+      const canvas = document.getElementById('game-canvas');
+      const fileInput = document.getElementById('glb-file-input');
+      const dropOverlay = document.getElementById('drop-overlay');
+
+      if (fileInput) {
+        fileInput.addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) {
+            loadCustomGLBFile(e.target.files[0]);
+            e.target.value = '';
+          }
+        });
+      }
+
+      const scaleSelect = document.getElementById('glb-scale-select');
+      if (scaleSelect) {
+        scaleSelect.addEventListener('change', (e) => {
+          applyCustomModelScale(parseFloat(e.target.value) || 1.0);
+          showToast(`📏 自訂建築比例已調整為 x${GAME.customModelScale}`);
+        });
+      }
+
+      document.getElementById('toggle-campus-btn')?.addEventListener('click', toggleDefaultCampus);
+      document.getElementById('hud-import-btn')?.addEventListener('click', () => fileInput?.click());
+      document.getElementById('hud-view-btn')?.addEventListener('click', toggleViewMode);
+      document.getElementById('hud-tp-btn')?.addEventListener('click', teleportToCustomModel);
+      document.getElementById('hud-mobile-btn')?.addEventListener('click', () => {
+        setMobileMode(!GAME.isMobile);
+        showToast(GAME.isMobile ? '📱 已開啟手機雙指觸控介面' : '🖥️ 已切換為電腦鍵鼠模式');
+      });
+
+      // Auto-detect touch/mobile devices on load
+      const autoMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.innerWidth <= 820);
+      setMobileMode(autoMobile);
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropOverlay?.classList.add('hidden');
+        const file = e.dataTransfer?.files?.[0];
+        if (file && (file.name.toLowerCase().endsWith('.glb') || file.name.toLowerCase().endsWith('.gltf'))) {
+          loadCustomGLBFile(file);
+        } else if (file) {
+          showToast('⚠️ 請拖放 .glb 或 .gltf 格式的 3D 模型檔');
+        }
+      });
+
+      document.getElementById('start-btn').addEventListener('click', () => {
+        SoundFX.init();
+        GAME.started = true;
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('crosshair').classList.remove('hidden');
+        if (GAME.isMobile) {
+          setMobileMode(true);
+        } else {
+          canvas.requestPointerLock?.();
+        }
+      });
+
+      document.getElementById('respawn-btn').addEventListener('click', () => {
+        GAME.wasted = false;
+        GAME.hp = 100;
+        GAME.armor = 100;
+        GAME.wanted = 0;
+        GAME.activeVehicle = null;
+        playerState.pos.set(0, 0, 72);
+        playerState.vel.set(0, 0, 0);
+        document.getElementById('wasted-screen').classList.add('hidden');
+        if (!GAME.isMobile) canvas.requestPointerLock?.();
+      });
+
+      canvas.addEventListener('click', () => {
+        if (GAME.started && !GAME.wasted && !GAME.pointerLocked && !GAME.isMobile) {
+          canvas.requestPointerLock?.();
+        }
+      });
+
+      document.addEventListener('pointerlockchange', () => {
+        GAME.pointerLocked = (document.pointerLockElement === canvas);
+        document.getElementById('pointer-unlock-banner').classList.toggle('hidden', GAME.pointerLocked || GAME.isMobile);
+        if (!GAME.pointerLocked && !GAME.isMobile) {
+          GAME.mouseDown = false;
+          GAME.isADS = false;
+        }
+      });
+
+      document.addEventListener('mousemove', e => {
+        if (!GAME.pointerLocked || GAME.wasted) return;
+        const sens = GAME.isADS ? 0.0014 : 0.0024;
+        GAME.cameraYaw -= e.movementX * sens;
+        GAME.cameraPitch = Math.max(-0.55, Math.min(0.85, GAME.cameraPitch + e.movementY * sens));
+      });
+
+      window.addEventListener('mousedown', e => {
+        if (!GAME.pointerLocked || GAME.wasted) return;
+        if (e.button === 0) {
+          GAME.mouseDown = true;
+          if (GAME.fireCooldown <= 0) firePlayerWeapon();
+        } else if (e.button === 2) {
+          GAME.isADS = true;
+        }
+      });
+
+      window.addEventListener('mouseup', e => {
+        if (e.button === 0) GAME.mouseDown = false;
+        if (e.button === 2) GAME.isADS = false;
+      });
+
+      window.addEventListener('contextmenu', e => e.preventDefault());
+
+      window.addEventListener('wheel', e => {
+        if (!GAME.pointerLocked || GAME.wasted) return;
+        equipWeapon(GAME.weaponIndex + (e.deltaY > 0 ? 1 : -1));
+      });
+
+      window.addEventListener('keydown', e => {
+        GAME.keys[e.code] = true;
+        if (!GAME.started || GAME.wasted) return;
+        if (e.code === 'Digit1') equipWeapon(0);
+        if (e.code === 'Digit2') equipWeapon(1);
+        if (e.code === 'Digit3') equipWeapon(2);
+        if (e.code === 'Digit4') equipWeapon(3);
+        if (e.code === 'KeyR' && WEAPONS[GAME.weaponIndex].id !== 'fists') {
+          GAME.reloadAnim = 1.0;
+          SoundFX.reload();
+        }
+        if (e.code === 'KeyC') {
+          GAME.outfitIndex = (GAME.outfitIndex + 1) % OUTFITS.length;
+          buildPlayer();
+        }
+        if (e.code === 'KeyG') teleportToCustomModel();
+        if (e.code === 'KeyV') toggleViewMode();
+        if (e.code === 'KeyM') toggleDefaultCampus();
+        if (e.code === 'KeyH' && GAME.activeVehicle) SoundFX.horn();
+        if (e.code === 'KeyE' && !GAME.activeMission) {
+          for (const m of missionMarkers) {
+            if (playerState.pos.distanceTo(m.pos) < 4.2) { startMission(m); break; }
+          }
+        }
+        if (e.code === 'KeyF') {
+          if (GAME.activeVehicle) {
+            const v = GAME.activeVehicle;
+            v.speed = 0;
+            playerState.pos.set(v.pos.x - Math.cos(v.rotY) * 2.2, 0, v.pos.z + Math.sin(v.rotY) * 2.2);
+            GAME.activeVehicle = null;
+          } else {
+            for (const v of vehicles) {
+              if (!v.dead && playerState.pos.distanceTo(v.pos) < 3.8) { GAME.activeVehicle = v; break; }
+            }
+          }
+        }
+      });
+
+      window.addEventListener('keyup', e => { GAME.keys[e.code] = false; });
+
+      // ---------------- MOBILE MULTI-TOUCH CONTROLS ----------------
+      setupMobileTouchHandlers(canvas);
+
+      window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function setupMobileTouchHandlers(canvas) {
+      const joyZone = document.getElementById('joy-zone');
+      const joyBase = document.getElementById('joy-base');
+      const joyKnob = document.getElementById('joy-knob');
+      const fireBtn = document.getElementById('mob-fire-btn');
+      const adsBtn = document.getElementById('mob-ads-btn');
+      const jumpBtn = document.getElementById('mob-jump-btn');
+      const interactBtn = document.getElementById('mob-interact-btn');
+      const weaponBtn = document.getElementById('mob-weapon-btn');
+
+      let joyTouchId = null;
+      let lookTouchId = null;
+      let lastLookX = 0, lastLookY = 0;
+      let fireTouchId = null;
+      let lastFireX = 0, lastFireY = 0;
+
+      // 1. Virtual Left Joystick (Move / Sprint / Drive)
+      const maxJoyRadius = 42;
+      function updateJoystick(clientX, clientY) {
+        const rect = joyBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxJoyRadius) {
+          dx = (dx / dist) * maxJoyRadius;
+          dy = (dy / dist) * maxJoyRadius;
+        }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        GAME.mobileMoveX = dx / maxJoyRadius;
+        GAME.mobileMoveZ = dy / maxJoyRadius;
+        GAME.mobileSprint = (dist / maxJoyRadius) > 0.85;
+      }
+
+      function resetJoystick() {
+        joyTouchId = null;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+        GAME.mobileMoveX = 0;
+        GAME.mobileMoveZ = 0;
+        GAME.mobileSprint = false;
+      }
+
+      joyZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (joyTouchId !== null) return;
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        updateJoystick(t.clientX, t.clientY);
+      }, { passive: false });
+
+      joyZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === joyTouchId) {
+            updateJoystick(t.clientX, t.clientY);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      const endJoy = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            resetJoystick();
+            break;
+          }
+        }
+      };
+      joyZone.addEventListener('touchend', endJoy);
+      joyZone.addEventListener('touchcancel', endJoy);
+
+      // 2. Canvas Touch Drag to Aim 360° (Right Thumb)
+      canvas.addEventListener('touchstart', (e) => {
+        if (!GAME.started || GAME.wasted) return;
+        e.preventDefault();
+        if (lookTouchId === null) {
+          const t = e.changedTouches[0];
+          lookTouchId = t.identifier;
+          lastLookX = t.clientX;
+          lastLookY = t.clientY;
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (!GAME.started || GAME.wasted) return;
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastLookX;
+            const dy = t.clientY - lastLookY;
+            lastLookX = t.clientX;
+            lastLookY = t.clientY;
+            const sens = GAME.isADS ? 0.0032 : 0.0052;
+            GAME.cameraYaw -= dx * sens;
+            GAME.cameraPitch = Math.max(-0.55, Math.min(0.85, GAME.cameraPitch + dy * sens));
+            break;
+          }
+        }
+      }, { passive: false });
+
+      const endLook = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === lookTouchId) {
+            lookTouchId = null;
+            break;
+          }
+        }
+      };
+      canvas.addEventListener('touchend', endLook);
+      canvas.addEventListener('touchcancel', endLook);
+
+      // 3. Fire Button (Hold to Auto-Fire + Drag on Button to Aim While Shooting!)
+      fireBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        SoundFX.init();
+        const t = e.changedTouches[0];
+        fireTouchId = t.identifier;
+        lastFireX = t.clientX;
+        lastFireY = t.clientY;
+        fireBtn.classList.add('active-touch');
+        GAME.mouseDown = true;
+        if (GAME.fireCooldown <= 0) firePlayerWeapon();
+      }, { passive: false });
+
+      fireBtn.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === fireTouchId) {
+            const dx = t.clientX - lastFireX;
+            const dy = t.clientY - lastFireY;
+            lastFireX = t.clientX;
+            lastFireY = t.clientY;
+            const sens = GAME.isADS ? 0.0028 : 0.0046;
+            GAME.cameraYaw -= dx * sens;
+            GAME.cameraPitch = Math.max(-0.55, Math.min(0.85, GAME.cameraPitch + dy * sens));
+            break;
+          }
+        }
+      }, { passive: false });
+
+      const endFire = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === fireTouchId) {
+            fireTouchId = null;
+            GAME.mouseDown = false;
+            fireBtn.classList.remove('active-touch');
+            break;
+          }
+        }
+      };
+      fireBtn.addEventListener('touchend', endFire);
+      fireBtn.addEventListener('touchcancel', endFire);
+
+      // 4. ADS Aim Toggle Button
+      adsBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        GAME.isADS = !GAME.isADS;
+        adsBtn.classList.toggle('ads-on', GAME.isADS);
+      }, { passive: false });
+
+      // 5. Jump Button
+      jumpBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        jumpBtn.classList.add('active-touch');
+        GAME.keys['Space'] = true;
+      }, { passive: false });
+      const endJump = () => {
+        jumpBtn.classList.remove('active-touch');
+        GAME.keys['Space'] = false;
+      };
+      jumpBtn.addEventListener('touchend', endJump);
+      jumpBtn.addEventListener('touchcancel', endJump);
+
+      // 6. Smart Interact Button (Start Mission / Enter or Exit Vehicle)
+      interactBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (GAME.activeVehicle) {
+          const v = GAME.activeVehicle;
+          v.speed = 0;
+          playerState.pos.set(v.pos.x - Math.cos(v.rotY) * 2.2, 0, v.pos.z + Math.sin(v.rotY) * 2.2);
+          GAME.activeVehicle = null;
+          showToast('已下車');
+          return;
+        }
+        if (!GAME.activeMission) {
+          for (const m of missionMarkers) {
+            if (playerState.pos.distanceTo(m.pos) < 4.5) {
+              startMission(m);
+              return;
+            }
+          }
+        }
+        for (const v of vehicles) {
+          if (!v.dead && playerState.pos.distanceTo(v.pos) < 4.2) {
+            GAME.activeVehicle = v;
+            showToast(`正在駕駛 ${v.name}`);
+            return;
+          }
+        }
+        showToast('靠近載具或光柱後點擊互動');
+      }, { passive: false });
+
+      // 7. Cycle Weapon Button
+      weaponBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        equipWeapon(GAME.weaponIndex + 1);
+      }, { passive: false });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      updateGame(dt);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      setupControls();
+      animate();
+    };
+  </script>
+</body>
+</html>
+
+```
